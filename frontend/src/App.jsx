@@ -9,7 +9,9 @@ import { CustomerHomePlaceholder } from "./pages/CustomerHomePlaceholder";
 import { VehiclesCatalogPage } from "./pages/VehiclesCatalogPage";
 import { VehicleDetailPage } from "./pages/VehicleDetailPage";
 import { PartsCatalogPage } from "./pages/PartsCatalogPage";
+import { MyBookingsPage } from "./pages/MyBookingsPage";
 import { ManagementDashboardPlaceholder } from "./pages/ManagementDashboardPlaceholder";
+import { SalesManagePage } from "./pages/SalesManagePage";
 import { InventoryManagePage } from "./pages/InventoryManagePage";
 import { AdminUsersRolesPage } from "./pages/AdminUsersRolesPage";
 import { AdminAuditLogsPage } from "./pages/AdminAuditLogsPage";
@@ -27,6 +29,14 @@ export default function App() {
             <Route path="/vehicles" element={<VehiclesCatalogPage />} />
             <Route path="/vehicles/:vehicleId" element={<VehicleDetailPage />} />
             <Route path="/parts" element={<PartsCatalogPage />} />
+            <Route
+              path="/my-bookings"
+              element={
+                <ProtectedRoute allowedUserType="customer">
+                  <MyBookingsPage />
+                </ProtectedRoute>
+              }
+            />
           </Route>
 
           <Route
@@ -38,6 +48,7 @@ export default function App() {
             }
           >
             <Route index element={<ManagementDashboardPlaceholder />} />
+            <Route path="sales" element={<SalesManagePage />} />
             <Route path="inventory" element={<InventoryManagePage />} />
             <Route path="users" element={<AdminUsersRolesPage />} />
             <Route path="audit" element={<AdminAuditLogsPage />} />

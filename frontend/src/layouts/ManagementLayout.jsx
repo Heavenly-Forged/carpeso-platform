@@ -1,5 +1,5 @@
 ﻿import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { LayoutDashboard, LogOut, Package, Shield, Users } from "lucide-react";
+import { CalendarCheck, LayoutDashboard, LogOut, Package, Shield, Users } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 export function ManagementLayout() {
@@ -38,6 +38,13 @@ export function ManagementLayout() {
             <LayoutDashboard className="w-4 h-4 text-[#D71920]" />
             Dashboard
           </NavLink>
+
+          {(hasPermission("reservations:manage") || hasPermission("appointments:manage")) && (
+            <NavLink to="/manage/sales" className={navClass}>
+              <CalendarCheck className="w-4 h-4 text-[#D71920]" />
+              Sales & Bookings
+            </NavLink>
+          )}
 
           {hasPermission("catalog:read") && (
             <NavLink to="/manage/inventory" className={navClass}>

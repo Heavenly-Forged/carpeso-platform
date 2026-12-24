@@ -1,16 +1,33 @@
 ﻿import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Calendar, CheckCircle2, ShieldAlert } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Calendar, CheckCircle2, Lock, ShieldAlert, X } from "lucide-react";
 import { apiRequest } from "../services/api";
+import { useAuth } from "../context/AuthContext";
 
 export function VehicleDetailPage() {
   const { vehicleId } = useParams();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+
   const [vehicle, setVehicle] = useState(null);
   const [activeImage, setActiveImage] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  // Reservation modal
+  const [showReserveModal, setShowReserveModal] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState("bank_transfer");
+  const [reserveNotes, setReserveNotes] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [modalError, setModalError] = useState("");
+
+  // Appointment modal
+  const [showAptModal, setShowAptModal] = useState(false);
+  const [aptType, setAptType] = useState("test_drive");
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [aptNotes, setAptNotes] = useState("");
+
+  function loadVehicle() {
     setLoading(true);
     apiRequest(`/catalog/vehicles/${vehicleId}`)
       .then((data) => {
@@ -19,7 +36,66 @@ export function VehicleDetailPage() {
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    loadVehicle();
   }, [vehicleId]);
+
+  function openBookingModal(type) {
+    if (!user) {
+      navigate("/login");
+      return;
+    }
+    setModalError("");
+    if (type === "reserve") setShowReserveModal(true);
+    if (type === "appointment") setShowAptModal(true);
+  }
+
+  async function handleReserveSubmit(e) {
+    e.preventDefault();
+    setSubmitting(true);
+    setModalError("");
+    try {
+      await apiRequest("/sales/my/reservations", {
+        method: "POST",
+        body: JSON.stringify({
+          vehicle_id: vehicle.id,
+          preferred_payment_method: paymentMethod,
+          customer_notes: reserveNotes || null,
+        }),
+      });
+      setShowReserveModal(false);
+      navigate("/my-bookings");
+    } catch (err) {
+      setModalError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleAppointmentSubmit(e) {
+    e.preventDefault();
+    setSubmitting(true);
+    setModalError("");
+    try {
+      await apiRequest("/sales/my/appointments", {
+        method: "POST",
+        body: JSON.stringify({
+          vehicle_id: vehicle.id,
+          appointment_type: aptType,
+          scheduled_at: new Date(scheduledAt).toISOString(),
+          customer_notes: aptNotes || null,
+        }),
+      });
+      setShowAptModal(false);
+      navigate("/my-bookings");
+    } catch (err) {
+      setModalError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   if (loading) {
     return (
@@ -36,6 +112,9 @@ export function VehicleDetailPage() {
       </div>
     );
   }
+
+  const isAvailable = vehicle.status === "available";
+  const isCustomer = !user || user.user_type === "customer";
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
@@ -99,7 +178,7 @@ export function VehicleDetailPage() {
             </div>
 
             <div className="mt-3 inline-flex items-center gap-1.5 text-xs uppercase tracking-wider">
-              {vehicle.status === "available" ? (
+              {isAvailable ? (
                 <span className="text-emerald-400 flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" /> Available for Reservation
                 </span>
@@ -134,19 +213,174 @@ export function VehicleDetailPage() {
           </div>
 
           <div className="pt-4 border-t border-white/10 space-y-2.5">
-            <button
-              disabled
-              className="w-full py-3.5 bg-[#D71920]/70 text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 cursor-not-allowed"
-            >
-              <Calendar className="w-4 h-4" />
-              Reserve / Book Test Drive (Phase 4)
-            </button>
-            <p className="text-[11px] text-center text-[#858585]">
-              Online reservations and viewing appointments unlock in Phase 4.
-            </p>
+            {isCustomer ? (
+              <>
+                <button
+                  disabled={!isAvailable}
+                  onClick={() => openBookingModal("reserve")}
+                  className="w-full py-3.5 bg-[#D71920] hover:bg-[#b5141a] disabled:opacity-40 text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 transition cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <Lock className="w-4 h-4" />
+                  {isAvailable ? "Reserve This Vehicle" : `Unit ${vehicle.status.toUpperCase()}`}
+                </button>
+
+                <button
+                  disabled={vehicle.status === "sold"}
+                  onClick={() => openBookingModal("appointment")}
+                  className="w-full py-3 bg-[#111111] hover:bg-white/10 border border-white/15 disabled:opacity-40 text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 transition cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <Calendar className="w-4 h-4 text-[#D71920]" />
+                  Book Viewing / Test Drive
+                </button>
+              </>
+            ) : (
+              <div className="p-3 bg-[#111111] border border-white/10 text-[11px] text-[#858585] text-center">
+                Signed in as staff ({user.email}). Customer accounts can place reservations here.
+              </div>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Reserve Vehicle Modal */}
+      {showReserveModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#1C1C1C] border border-white/15 w-full max-w-md p-6 text-xs">
+            <div className="flex justify-between items-center pb-3 mb-4 border-b border-white/10">
+              <h3 className="text-sm font-black uppercase tracking-wider">Lock Vehicle Reservation</h3>
+              <button onClick={() => setShowReserveModal(false)} className="cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {modalError && (
+              <div className="mb-3 p-2.5 bg-[#D71920]/20 border border-[#D71920] text-white">
+                {modalError}
+              </div>
+            )}
+
+            <div className="bg-[#111111] p-3 border border-white/10 mb-4">
+              <div className="font-bold text-white">
+                {vehicle.year} {vehicle.brand} {vehicle.model}
+              </div>
+              <div className="text-[#858585] mt-0.5">
+                Unit Price: PHP {Number(vehicle.price).toLocaleString()} · Reservation Hold Fee:{" "}
+                <span className="text-[#D71920] font-bold">PHP 10,000</span>
+              </div>
+            </div>
+
+            <form onSubmit={handleReserveSubmit} className="space-y-4">
+              <div>
+                <label className="block uppercase tracking-wider text-[#858585] mb-1.5">
+                  Preferred Payment Method
+                </label>
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="w-full bg-[#111111] border border-white/15 px-3 py-2.5 text-white"
+                >
+                  <option value="bank_transfer">Bank Transfer / Online Deposit</option>
+                  <option value="cash">Showroom Cash Payment</option>
+                  <option value="financing">In-House / Bank Financing</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block uppercase tracking-wider text-[#858585] mb-1.5">
+                  Notes for Sales Advisor (Optional)
+                </label>
+                <textarea
+                  rows={3}
+                  value={reserveNotes}
+                  onChange={(e) => setReserveNotes(e.target.value)}
+                  placeholder="Preferred color options, trade-in inquiry, or target release date..."
+                  className="w-full bg-[#111111] border border-white/15 px-3 py-2 text-white"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3 bg-[#D71920] hover:bg-[#b5141a] font-bold uppercase tracking-widest cursor-pointer"
+              >
+                {submitting ? "Locking Unit..." : "Confirm Reservation"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Book Viewing / Test Drive Modal */}
+      {showAptModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
+          <div className="bg-[#1C1C1C] border border-white/15 w-full max-w-md p-6 text-xs">
+            <div className="flex justify-between items-center pb-3 mb-4 border-b border-white/10">
+              <h3 className="text-sm font-black uppercase tracking-wider">
+                Schedule Viewing / Test Drive
+              </h3>
+              <button onClick={() => setShowAptModal(false)} className="cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {modalError && (
+              <div className="mb-3 p-2.5 bg-[#D71920]/20 border border-[#D71920] text-white">
+                {modalError}
+              </div>
+            )}
+
+            <form onSubmit={handleAppointmentSubmit} className="space-y-4">
+              <div>
+                <label className="block uppercase tracking-wider text-[#858585] mb-1.5">
+                  Appointment Type
+                </label>
+                <select
+                  value={aptType}
+                  onChange={(e) => setAptType(e.target.value)}
+                  className="w-full bg-[#111111] border border-white/15 px-3 py-2.5 text-white"
+                >
+                  <option value="test_drive">Test Drive (Requires Valid Driver's License)</option>
+                  <option value="viewing">Showroom Walkaround & Inspection</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block uppercase tracking-wider text-[#858585] mb-1.5">
+                  Preferred Date & Time *
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={scheduledAt}
+                  onChange={(e) => setScheduledAt(e.target.value)}
+                  className="w-full bg-[#111111] border border-white/15 px-3 py-2.5 text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block uppercase tracking-wider text-[#858585] mb-1.5">
+                  Additional Notes (Optional)
+                </label>
+                <textarea
+                  rows={2}
+                  value={aptNotes}
+                  onChange={(e) => setAptNotes(e.target.value)}
+                  placeholder="Any specific questions before your visit..."
+                  className="w-full bg-[#111111] border border-white/15 px-3 py-2 text-white"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="w-full py-3 bg-[#D71920] hover:bg-[#b5141a] font-bold uppercase tracking-widest cursor-pointer"
+              >
+                {submitting ? "Submitting..." : "Book Appointment"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

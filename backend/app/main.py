@@ -8,8 +8,9 @@ from app.core.database import get_db
 from app.domains.admin.router import router as admin_router
 from app.domains.auth.router import router as auth_router
 from app.domains.catalog.router import inventory_router, public_router as catalog_router
+from app.domains.sales.router import router as sales_router
 
-app = FastAPI(title=settings.APP_NAME, version="0.3.0")
+app = FastAPI(title=settings.APP_NAME, version="0.4.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -23,6 +24,7 @@ app.include_router(auth_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
 app.include_router(catalog_router, prefix="/api/v1")
 app.include_router(inventory_router, prefix="/api/v1")
+app.include_router(sales_router, prefix="/api/v1")
 
 
 @app.get("/api/v1/health")

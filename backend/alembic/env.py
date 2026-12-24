@@ -7,6 +7,7 @@ from app.core.config import settings
 from app.core.database import Base
 from app.domains.audit import models as audit_models  # noqa: F401
 from app.domains.catalog import models as catalog_models  # noqa: F401
+from app.domains.sales import models as sales_models  # noqa: F401
 from app.domains.users import models as user_models  # noqa: F401
 
 config = context.config

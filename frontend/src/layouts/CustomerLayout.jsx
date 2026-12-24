@@ -31,12 +31,22 @@ export function CustomerLayout() {
             <NavLink to="/" end className={navClass}>Showroom</NavLink>
             <NavLink to="/vehicles" className={navClass}>Vehicles</NavLink>
             <NavLink to="/parts" className={navClass}>Parts & Gear</NavLink>
-            <span className="cursor-not-allowed opacity-40">My Purchases</span>
+            {user?.user_type === "customer" && (
+              <NavLink to="/my-bookings" className={navClass}>My Bookings</NavLink>
+            )}
           </nav>
 
           <div className="flex items-center gap-3">
             {user ? (
               <>
+                {user.user_type === "customer" && (
+                  <Link
+                    to="/my-bookings"
+                    className="md:hidden px-2.5 py-1.5 text-[11px] uppercase tracking-wider bg-[#1C1C1C] border border-white/15"
+                  >
+                    Bookings
+                  </Link>
+                )}
                 {user.user_type === "employee" && (
                   <Link
                     to="/manage"
