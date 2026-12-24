@@ -1,5 +1,6 @@
 ﻿import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
+import { ToastProvider } from "./context/ToastContext";
 import { CartProvider } from "./context/CartContext";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { CustomerLayout } from "./layouts/CustomerLayout";
@@ -23,49 +24,51 @@ import { AdminAuditLogsPage } from "./pages/AdminAuditLogsPage";
 export default function App() {
   return (
     <AuthProvider>
-      <CartProvider>
-        <BrowserRouter>
-          <Routes>
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
+      <ToastProvider>
+        <CartProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
 
-            <Route element={<CustomerLayout />}>
-              <Route path="/" element={<CustomerHomePlaceholder />} />
-              <Route path="/vehicles" element={<VehiclesCatalogPage />} />
-              <Route path="/vehicles/:vehicleId" element={<VehicleDetailPage />} />
-              <Route path="/parts" element={<PartsCatalogPage />} />
+              <Route element={<CustomerLayout />}>
+                <Route path="/" element={<CustomerHomePlaceholder />} />
+                <Route path="/vehicles" element={<VehiclesCatalogPage />} />
+                <Route path="/vehicles/:vehicleId" element={<VehicleDetailPage />} />
+                <Route path="/parts" element={<PartsCatalogPage />} />
+                <Route
+                  path="/my-bookings"
+                  element={
+                    <ProtectedRoute allowedUserType="customer">
+                      <MyBookingsPage />
+                    </ProtectedRoute>
+                  }
+                />
+              </Route>
+
               <Route
-                path="/my-bookings"
+                path="/manage"
                 element={
-                  <ProtectedRoute allowedUserType="customer">
-                    <MyBookingsPage />
+                  <ProtectedRoute allowedUserType="employee">
+                    <ManagementLayout />
                   </ProtectedRoute>
                 }
-              />
-            </Route>
+              >
+                <Route index element={<ManagementDashboardPlaceholder />} />
+                <Route path="hr" element={<HRPortalPage />} />
+                <Route path="sales" element={<SalesManagePage />} />
+                <Route path="orders" element={<OrdersManagePage />} />
+                <Route path="accounting" element={<AccountingManagePage />} />
+                <Route path="inventory" element={<InventoryManagePage />} />
+                <Route path="users" element={<AdminUsersRolesPage />} />
+                <Route path="audit" element={<AdminAuditLogsPage />} />
+              </Route>
 
-            <Route
-              path="/manage"
-              element={
-                <ProtectedRoute allowedUserType="employee">
-                  <ManagementLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route index element={<ManagementDashboardPlaceholder />} />
-              <Route path="hr" element={<HRPortalPage />} />
-              <Route path="sales" element={<SalesManagePage />} />
-              <Route path="orders" element={<OrdersManagePage />} />
-              <Route path="accounting" element={<AccountingManagePage />} />
-              <Route path="inventory" element={<InventoryManagePage />} />
-              <Route path="users" element={<AdminUsersRolesPage />} />
-              <Route path="audit" element={<AdminAuditLogsPage />} />
-            </Route>
-
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </BrowserRouter>
-      </CartProvider>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </BrowserRouter>
+        </CartProvider>
+      </ToastProvider>
     </AuthProvider>
   );
 }

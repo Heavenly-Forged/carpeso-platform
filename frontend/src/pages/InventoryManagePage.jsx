@@ -1,74 +1,61 @@
 ﻿import { useEffect, useState } from "react";
-import { ArrowUpDown, Plus, X } from "lucide-react";
+import { FileSpreadsheet, Plus, X } from "lucide-react";
 import { apiRequest } from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { ReportModal } from "../components/ReportModal";
 
 export function InventoryManagePage() {
   const { hasPermission } = useAuth();
   const [tab, setTab] = useState("vehicles");
   const [vehicles, setVehicles] = useState([]);
   const [parts, setParts] = useState([]);
-  const [movements, setMovements] = useState([]);
   const [banner, setBanner] = useState({ type: "", text: "" });
+  const [reportOpen, setReportOpen] = useState(false);
 
-  // Vehicle Modal
-  const [showVehModal, setShowVehModal] = useState(false);
-  const [vehForm, setVehForm] = useState({
+  const [showVehicleModal, setShowVehicleModal] = useState(false);
+  const [vForm, setVForm] = useState({
     sku: "",
     category: "car",
-    condition: "brand_new",
     brand: "",
     model: "",
-    year: 2026,
+    year: 2025,
     price: "",
-    description: "",
-    engine: "",
-    transmission: "",
-    mileage: "0 km",
+    mileage_km: 0,
+    transmission: "Automatic",
+    fuel_type: "Gasoline",
+    engine_spec: "",
     color: "",
-    image_url: "",
-    is_featured: true,
+    primary_image_url: "",
+    description: "",
   });
 
-  // Part Modal
   const [showPartModal, setShowPartModal] = useState(false);
-  const [partForm, setPartForm] = useState({
+  const [pForm, setPForm] = useState({
     sku: "",
+    category: "Brakes",
     name: "",
-    category: "Engine",
-    compatible_with: "",
     price: "",
     stock_quantity: 10,
-    reorder_level: 3,
+    low_stock_threshold: 3,
     image_url: "",
     description: "",
   });
 
-  // Stock Adjust Modal
-  const [adjustPart, setAdjustPart] = useState(null);
-  const [adjustForm, setAdjustForm] = useState({
-    movement_type: "restock",
-    quantity_delta: 5,
-    notes: "",
-  });
+  const [stockModal, setStockModal] = useState(null);
+  const [deltaQty, setDeltaQty] = useState(5);
+  const [reason, setReason] = useState("Supplier restock");
 
-  async function loadData() {
-    try {
-      const [vData, pData, mData] = await Promise.all([
-        apiRequest("/inventory/vehicles"),
-        apiRequest("/inventory/parts"),
-        apiRequest("/inventory/movements"),
-      ]);
-      setVehicles(vData);
-      setParts(pData);
-      setMovements(mData);
-    } catch (err) {
-      setBanner({ type: "error", text: err.message });
-    }
+  async function loadAll() {
+    const [vData, pData] = await Promise.all([
+      apiRequest("/catalog/vehicles"),
+      apiRequest("/catalog/parts"),
+    ]);
+    setVehicles(vData);
+    setParts(pData);
   }
 
   useEffect(() => {
-    loadData();
+    loadAll();
   }, []);
 
   async function handleCreateVehicle(e) {
@@ -77,40 +64,27 @@ export function InventoryManagePage() {
       await apiRequest("/inventory/vehicles", {
         method: "POST",
         body: JSON.stringify({
-          sku: vehForm.sku,
-          category: vehForm.category,
-          condition: vehForm.condition,
-          brand: vehForm.brand,
-          model: vehForm.model,
-          year: Number(vehForm.year),
-          price: Number(vehForm.price),
-          description: vehForm.description || null,
-          is_featured: vehForm.is_featured,
-          specs: {
-            engine: vehForm.engine,
-            transmission: vehForm.transmission,
-            mileage: vehForm.mileage,
-            color: vehForm.color,
-          },
-          images: vehForm.image_url ? [{ image_url: vehForm.image_url, is_primary: true }] : [],
+          ...vForm,
+          year: Number(vForm.year),
+          price: Number(vForm.price),
+          mileage_km: Number(vForm.mileage_km),
         }),
       });
-      setShowVehModal(false);
+      setShowVehicleModal(false);
       setBanner({ type: "success", text: "Vehicle added to showroom inventory." });
-      loadData();
+      loadAll();
     } catch (err) {
       setBanner({ type: "error", text: err.message });
     }
   }
 
-  async function handleVehicleStatusChange(vehId, newStatus) {
+  async function handleVehicleStatus(id, status) {
     try {
-      await apiRequest(`/inventory/vehicles/${vehId}`, {
+      await apiRequest(`/inventory/vehicles/${id}`, {
         method: "PATCH",
-        body: JSON.stringify({ status: newStatus }),
+        body: JSON.stringify({ status }),
       });
-      setBanner({ type: "success", text: `Vehicle status updated to ${newStatus}.` });
-      loadData();
+      loadAll();
     } catch (err) {
       setBanner({ type: "error", text: err.message });
     }
@@ -122,34 +96,31 @@ export function InventoryManagePage() {
       await apiRequest("/inventory/parts", {
         method: "POST",
         body: JSON.stringify({
-          ...partForm,
-          price: Number(partForm.price),
-          stock_quantity: Number(partForm.stock_quantity),
-          reorder_level: Number(partForm.reorder_level),
+          ...pForm,
+          price: Number(pForm.price),
+          stock_quantity: Number(pForm.stock_quantity),
+          low_stock_threshold: Number(pForm.low_stock_threshold),
         }),
       });
       setShowPartModal(false);
-      setBanner({ type: "success", text: "Part created and logged." });
-      loadData();
+      setBanner({ type: "success", text: "Part created in catalog." });
+      loadAll();
     } catch (err) {
       setBanner({ type: "error", text: err.message });
     }
   }
 
-  async function handleStockAdjust(e) {
+  async function handleAdjustStock(e) {
     e.preventDefault();
+    if (!stockModal) return;
     try {
-      await apiRequest(`/inventory/parts/${adjustPart.id}/stock`, {
+      await apiRequest(`/inventory/parts/${stockModal.id}/adjust-stock`, {
         method: "POST",
-        body: JSON.stringify({
-          movement_type: adjustForm.movement_type,
-          quantity_delta: Number(adjustForm.quantity_delta),
-          notes: adjustForm.notes || null,
-        }),
+        body: JSON.stringify({ delta_quantity: Number(deltaQty), reason }),
       });
-      setAdjustPart(null);
-      setBanner({ type: "success", text: "Part stock updated and movement recorded." });
-      loadData();
+      setStockModal(null);
+      setBanner({ type: "success", text: "Stock quantity updated & logged." });
+      loadAll();
     } catch (err) {
       setBanner({ type: "error", text: err.message });
     }
@@ -159,208 +130,166 @@ export function InventoryManagePage() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-black uppercase tracking-tight">Catalog & Inventory</h2>
-          <p className="text-xs text-[#858585]">
-            Manage company-owned vehicles, parts stock levels, and inventory movement history.
+          <h2 className="font-display text-xl font-bold tracking-tight">Catalog & Stock Inventory</h2>
+          <p className="text-xs text-zinc-500">
+            Manage vehicles, parts pricing, and warehouse stock adjustments.
           </p>
         </div>
 
-        <div className="flex gap-2">
-          {[
-            { id: "vehicles", label: `Vehicles (${vehicles.length})` },
-            { id: "parts", label: `Parts & Gear (${parts.length})` },
-            { id: "movements", label: "Stock Ledger" },
-          ].map((t) => (
+        <div className="flex flex-wrap gap-2">
+          {hasPermission("catalog:read") && (
             <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`px-4 py-2 text-xs font-bold uppercase tracking-wider border cursor-pointer ${
-                tab === t.id
-                  ? "bg-[#111111] text-white border-[#111111]"
-                  : "bg-white text-[#111111] border-black/15"
-              }`}
+              type="button"
+              onClick={() => setReportOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold transition cursor-pointer"
             >
-              {t.label}
+              <FileSpreadsheet className="w-4 h-4 text-[#D71920]" />
+              Generate {tab === "vehicles" ? "Vehicle Stock" : "Parts Valuation"} Report
             </button>
-          ))}
+          )}
+          {hasPermission("catalog:write") && (
+            <button
+              type="button"
+              onClick={() => setShowVehicleModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#D71920] hover:bg-[#b8141a] text-white text-xs font-semibold cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Add Vehicle
+            </button>
+          )}
+          {hasPermission("inventory:adjust") && (
+            <button
+              type="button"
+              onClick={() => setShowPartModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-zinc-300 hover:border-zinc-400 text-zinc-900 text-xs font-semibold cursor-pointer"
+            >
+              <Plus className="w-4 h-4" /> Add Part
+            </button>
+          )}
         </div>
       </div>
 
       {banner.text && (
         <div
-          className={`p-3 text-xs border flex justify-between ${
+          className={`p-3.5 rounded-lg text-xs border flex justify-between items-center ${
             banner.type === "error"
-              ? "bg-[#D71920]/10 border-[#D71920] text-[#D71920]"
-              : "bg-emerald-50 border-emerald-600 text-emerald-900"
+              ? "bg-red-50 border-red-300 text-red-800"
+              : "bg-emerald-50 border-emerald-300 text-emerald-900"
           }`}
         >
           <span>{banner.text}</span>
-          <button onClick={() => setBanner({ type: "", text: "" })} className="cursor-pointer">
+          <button type="button" onClick={() => setBanner({ type: "", text: "" })} className="cursor-pointer">
             <X className="w-4 h-4" />
           </button>
         </div>
       )}
 
-      {tab === "vehicles" && (
-        <div className="bg-white border border-black/10">
-          <div className="p-4 border-b border-black/10 flex justify-between items-center">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#858585]">
-              Company Vehicle Fleet
-            </span>
-            {hasPermission("catalog:write") && (
-              <button
-                onClick={() => setShowVehModal(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#D71920] text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
-              >
-                <Plus className="w-4 h-4" /> Add Vehicle
-              </button>
-            )}
-          </div>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={() => setTab("vehicles")}
+          className={`px-4 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+            tab === "vehicles" ? "bg-zinc-900 text-white border-zinc-900" : "bg-white text-zinc-700 border-zinc-200"
+          }`}
+        >
+          Vehicles ({vehicles.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("parts")}
+          className={`px-4 py-2 rounded-lg text-xs font-semibold border transition cursor-pointer ${
+            tab === "parts" ? "bg-zinc-900 text-white border-zinc-900" : "bg-white text-zinc-700 border-zinc-200"
+          }`}
+        >
+          Parts & Gear ({parts.length})
+        </button>
+      </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-[#F2F2F2] border-b border-black/10 text-[11px] uppercase text-[#858585]">
-                  <th className="py-3 px-4">SKU / Unit</th>
-                  <th className="py-3 px-4">Category & Condition</th>
-                  <th className="py-3 px-4">Price</th>
-                  <th className="py-3 px-4">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-black/10">
-                {vehicles.map((v) => (
-                  <tr key={v.id}>
-                    <td className="py-3 px-4">
-                      <div className="font-mono text-[11px] text-[#858585]">{v.sku}</div>
-                      <div className="font-bold">
-                        {v.year} {v.brand} {v.model}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4 uppercase text-[11px]">
-                      {v.category} · {v.condition.replace("_", " ")}
-                    </td>
-                    <td className="py-3 px-4 font-bold">PHP {Number(v.price).toLocaleString()}</td>
-                    <td className="py-3 px-4">
+      {tab === "vehicles" ? (
+        <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                <th className="py-3 px-4">SKU</th>
+                <th className="py-3 px-4">Vehicle</th>
+                <th className="py-3 px-4">Category</th>
+                <th className="py-3 px-4">Price</th>
+                <th className="py-3 px-4">Status</th>
+                <th className="py-3 px-4 text-right">Update Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-200">
+              {vehicles.map((v) => (
+                <tr key={v.id}>
+                  <td className="py-3 px-4 font-mono text-zinc-500">{v.sku}</td>
+                  <td className="py-3 px-4 font-semibold">
+                    {v.year} {v.brand} {v.model}
+                  </td>
+                  <td className="py-3 px-4 uppercase">{v.category}</td>
+                  <td className="py-3 px-4 font-mono font-bold">PHP {Number(v.price).toLocaleString()}</td>
+                  <td className="py-3 px-4 uppercase font-semibold text-[11px]">{v.status}</td>
+                  <td className="py-3 px-4 text-right">
+                    {hasPermission("catalog:write") && (
                       <select
                         value={v.status}
-                        disabled={!hasPermission("catalog:write")}
-                        onChange={(e) => handleVehicleStatusChange(v.id, e.target.value)}
-                        className="px-2.5 py-1 border border-black/15 bg-[#F2F2F2] uppercase text-[11px] font-bold"
+                        onChange={(e) => handleVehicleStatus(v.id, e.target.value)}
+                        className="rounded-md border border-zinc-300 px-2 py-1 text-xs bg-white"
                       >
                         <option value="available">Available</option>
                         <option value="reserved">Reserved</option>
-                        <option value="maintenance">Maintenance</option>
                         <option value="sold">Sold</option>
+                        <option value="maintenance">Maintenance</option>
                       </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {tab === "parts" && (
-        <div className="bg-white border border-black/10">
-          <div className="p-4 border-b border-black/10 flex justify-between items-center">
-            <span className="text-xs font-bold uppercase tracking-wider text-[#858585]">
-              Parts & Riding Gear Stock
-            </span>
-            {hasPermission("catalog:write") && (
-              <button
-                onClick={() => setShowPartModal(true)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#D71920] text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
-              >
-                <Plus className="w-4 h-4" /> Add Part
-              </button>
-            )}
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-[#F2F2F2] border-b border-black/10 text-[11px] uppercase text-[#858585]">
-                  <th className="py-3 px-4">SKU / Item</th>
-                  <th className="py-3 px-4">Category</th>
-                  <th className="py-3 px-4">Unit Price</th>
-                  <th className="py-3 px-4">Stock</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
+                    )}
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-black/10">
-                {parts.map((p) => (
-                  <tr key={p.id}>
-                    <td className="py-3 px-4">
-                      <div className="font-mono text-[11px] text-[#858585]">{p.sku}</div>
-                      <div className="font-bold">{p.name}</div>
-                    </td>
-                    <td className="py-3 px-4">{p.category}</td>
-                    <td className="py-3 px-4 font-bold">PHP {Number(p.price).toLocaleString()}</td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`px-2 py-0.5 text-[11px] font-bold ${
-                          p.is_low_stock
-                            ? "bg-red-100 text-[#D71920]"
-                            : "bg-emerald-100 text-emerald-800"
-                        }`}
-                      >
-                        {p.stock_quantity} units {p.is_low_stock ? "(LOW)" : ""}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      {hasPermission("inventory:adjust") && (
-                        <button
-                          onClick={() => {
-                            setAdjustPart(p);
-                            setAdjustForm({ movement_type: "restock", quantity_delta: 5, notes: "" });
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111] text-white text-[11px] uppercase cursor-pointer"
-                        >
-                          <ArrowUpDown className="w-3 h-3" /> Adjust Stock
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
         </div>
-      )}
-
-      {tab === "movements" && (
-        <div className="bg-white border border-black/10 overflow-x-auto">
+      ) : (
+        <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#F2F2F2] border-b border-black/10 text-[11px] uppercase text-[#858585]">
-                <th className="py-3 px-4">Time</th>
-                <th className="py-3 px-4">Item</th>
-                <th className="py-3 px-4">Type</th>
-                <th className="py-3 px-4">Delta</th>
-                <th className="py-3 px-4">Stock Change</th>
-                <th className="py-3 px-4">By</th>
+              <tr className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                <th className="py-3 px-4">SKU</th>
+                <th className="py-3 px-4">Part Name</th>
+                <th className="py-3 px-4">Category</th>
+                <th className="py-3 px-4">Price</th>
+                <th className="py-3 px-4">Stock</th>
+                <th className="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-black/10">
-              {movements.map((m) => (
-                <tr key={m.id}>
-                  <td className="py-3 px-4 font-mono text-[11px] text-[#858585]">
-                    {new Date(m.created_at).toLocaleString()}
+            <tbody className="divide-y divide-zinc-200">
+              {parts.map((p) => (
+                <tr key={p.id}>
+                  <td className="py-3 px-4 font-mono text-zinc-500">{p.sku}</td>
+                  <td className="py-3 px-4 font-semibold">{p.name}</td>
+                  <td className="py-3 px-4">{p.category}</td>
+                  <td className="py-3 px-4 font-mono font-bold">PHP {Number(p.price).toLocaleString()}</td>
+                  <td className="py-3 px-4 font-mono">
+                    <span
+                      className={`font-bold ${
+                        p.stock_quantity <= p.low_stock_threshold ? "text-[#D71920]" : "text-emerald-700"
+                      }`}
+                    >
+                      {p.stock_quantity}
+                    </span>
                   </td>
-                  <td className="py-3 px-4 font-semibold">{m.item_label}</td>
-                  <td className="py-3 px-4 uppercase font-mono text-[11px]">{m.movement_type}</td>
-                  <td
-                    className={`py-3 px-4 font-mono font-bold ${
-                      m.quantity_delta > 0 ? "text-emerald-700" : "text-[#D71920]"
-                    }`}
-                  >
-                    {m.quantity_delta > 0 ? `+${m.quantity_delta}` : m.quantity_delta}
+                  <td className="py-3 px-4 text-right">
+                    {hasPermission("inventory:adjust") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStockModal(p);
+                          setDeltaQty(5);
+                          setReason("Supplier restock");
+                        }}
+                        className="px-3 py-1 rounded-md border border-zinc-300 hover:border-[#D71920] text-[11px] font-semibold cursor-pointer"
+                      >
+                        Adjust Stock
+                      </button>
+                    )}
                   </td>
-                  <td className="py-3 px-4 font-mono text-[11px]">
-                    {m.previous_stock} → {m.new_stock}
-                  </td>
-                  <td className="py-3 px-4 text-[#858585]">{m.performed_by_name}</td>
                 </tr>
               ))}
             </tbody>
@@ -368,273 +297,160 @@ export function InventoryManagePage() {
         </div>
       )}
 
-      {/* Create Vehicle Modal */}
-      {showVehModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-white text-[#111111] w-full max-w-lg border border-black/20 p-6 max-h-[90vh] overflow-y-auto text-xs">
-            <div className="flex justify-between items-center pb-3 mb-4 border-b border-black/10">
-              <h3 className="text-sm font-black uppercase">Add Showroom Vehicle</h3>
-              <button onClick={() => setShowVehModal(false)} className="cursor-pointer">
+      {/* Add Vehicle Modal */}
+      {showVehicleModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl w-full max-w-lg border border-zinc-200 p-6 text-xs max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="flex justify-between items-center pb-3 mb-4 border-b border-zinc-200">
+              <h3 className="font-display text-sm font-bold">Add Vehicle Listing</h3>
+              <button type="button" onClick={() => setShowVehicleModal(false)} className="cursor-pointer text-zinc-400 hover:text-zinc-700">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleCreateVehicle} className="space-y-3">
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block uppercase text-[#858585] mb-1">SKU *</label>
-                  <input
-                    required
-                    placeholder="VEH-CAR-003"
-                    value={vehForm.sku}
-                    onChange={(e) => setVehForm({ ...vehForm, sku: e.target.value })}
-                    className="w-full border border-black/20 px-2.5 py-2 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block uppercase text-[#858585] mb-1">Category *</label>
-                  <select
-                    value={vehForm.category}
-                    onChange={(e) => setVehForm({ ...vehForm, category: e.target.value })}
-                    className="w-full border border-black/20 px-2.5 py-2 bg-white"
-                  >
-                    <option value="car">Car</option>
-                    <option value="motorcycle">Motorcycle</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block uppercase text-[#858585] mb-1">Condition *</label>
-                  <select
-                    value={vehForm.condition}
-                    onChange={(e) => setVehForm({ ...vehForm, condition: e.target.value })}
-                    className="w-full border border-black/20 px-2.5 py-2 bg-white"
-                  >
-                    <option value="brand_new">Brand New</option>
-                    <option value="second_hand">Second-Hand</option>
-                  </select>
-                </div>
+              <div className="grid grid-cols-2 gap-3">
+                <input required placeholder="SKU (e.g. VEH-CAR-004)" value={vForm.sku} onChange={(e) => setVForm({ ...vForm, sku: e.target.value })} className="rounded-lg border border-zinc-300 px-3 py-2" />
+                <select value={vForm.category} onChange={(e) => setVForm({ ...vForm, category: e.target.value })} className="rounded-lg border border-zinc-300 px-3 py-2 bg-white">
+                  <option value="car">Car</option>
+                  <option value="motorcycle">Motorcycle</option>
+                </select>
+                <input required placeholder="Brand (e.g. Mazda)" value={vForm.brand} onChange={(e) => setVForm({ ...vForm, brand: e.target.value })} className="rounded-lg border border-zinc-300 px-3 py-2" />
+                <input required placeholder="Model (e.g. MX-5 Miata)" value={vForm.model} onChange={(e) => setVForm({ ...vForm, model: e.target.value })} className="rounded-lg border border-zinc-300 px-3 py-2" />
+                <input required type="number" placeholder="Year" value={vForm.year} onChange={(e) => setVForm({ ...vForm, year: e.target.value })} className="rounded-lg border border-zinc-300 px-3 py-2" />
+                <input required type="number" placeholder="Price (PHP)" value={vForm.price} onChange={(e) => setVForm({ ...vForm, price: e.target.value })} className="rounded-lg border border-zinc-300 px-3 py-2" />
+                <input placeholder="Transmission" value={vForm.transmission} onChange={(e) => setVForm({ ...vForm, transmission: e.target.value })} className="rounded-lg border border-zinc-300 px-3 py-2" />
+                <input placeholder="Fuel Type" value={vForm.fuel_type} onChange={(e) => setVForm({ ...vForm, fuel_type: e.target.value })} className="rounded-lg border border-zinc-300 px-3 py-2" />
               </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block uppercase text-[#858585] mb-1">Brand *</label>
-                  <input
-                    required
-                    placeholder="Nissan"
-                    value={vehForm.brand}
-                    onChange={(e) => setVehForm({ ...vehForm, brand: e.target.value })}
-                    className="w-full border border-black/20 px-2.5 py-2"
-                  />
-                </div>
-                <div>
-                  <label className="block uppercase text-[#858585] mb-1">Model *</label>
-                  <input
-                    required
-                    placeholder="Z Performance"
-                    value={vehForm.model}
-                    onChange={(e) => setVehForm({ ...vehForm, model: e.target.value })}
-                    className="w-full border border-black/20 px-2.5 py-2"
-                  />
-                </div>
-                <div>
-                  <label className="block uppercase text-[#858585] mb-1">Year *</label>
-                  <input
-                    type="number"
-                    required
-                    value={vehForm.year}
-                    onChange={(e) => setVehForm({ ...vehForm, year: e.target.value })}
-                    className="w-full border border-black/20 px-2.5 py-2"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block uppercase text-[#858585] mb-1">Price (PHP) *</label>
-                  <input
-                    type="number"
-                    required
-                    placeholder="3800000"
-                    value={vehForm.price}
-                    onChange={(e) => setVehForm({ ...vehForm, price: e.target.value })}
-                    className="w-full border border-black/20 px-2.5 py-2"
-                  />
-                </div>
-                <div>
-                  <label className="block uppercase text-[#858585] mb-1">Primary Image URL</label>
-                  <input
-                    placeholder="https://..."
-                    value={vehForm.image_url}
-                    onChange={(e) => setVehForm({ ...vehForm, image_url: e.target.value })}
-                    className="w-full border border-black/20 px-2.5 py-2"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  placeholder="Engine (e.g. 3.0L Twin-Turbo V6)"
-                  value={vehForm.engine}
-                  onChange={(e) => setVehForm({ ...vehForm, engine: e.target.value })}
-                  className="border border-black/20 px-2.5 py-2"
-                />
-                <input
-                  placeholder="Transmission (e.g. 6-Speed Manual)"
-                  value={vehForm.transmission}
-                  onChange={(e) => setVehForm({ ...vehForm, transmission: e.target.value })}
-                  className="border border-black/20 px-2.5 py-2"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowVehModal(false)}
-                  className="px-4 py-2 border border-black/20 uppercase cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-[#D71920] text-white font-bold uppercase cursor-pointer"
-                >
-                  Publish Vehicle
-                </button>
-              </div>
+              <input placeholder="Engine Spec" value={vForm.engine_spec} onChange={(e) => setVForm({ ...vForm, engine_spec: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
+              <input placeholder="Color" value={vForm.color} onChange={(e) => setVForm({ ...vForm, color: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
+              <input placeholder="Image URL" value={vForm.primary_image_url} onChange={(e) => setVForm({ ...vForm, primary_image_url: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
+              <textarea placeholder="Description" rows={2} value={vForm.description} onChange={(e) => setVForm({ ...vForm, description: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
+              <button type="submit" className="w-full py-2.5 rounded-lg bg-[#D71920] text-white font-bold uppercase tracking-wider cursor-pointer">Save Vehicle</button>
             </form>
           </div>
         </div>
       )}
 
-      {/* Create Part Modal */}
+      {/* Add Part Modal */}
       {showPartModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-white text-[#111111] w-full max-w-md border border-black/20 p-6 text-xs">
-            <div className="flex justify-between items-center pb-3 mb-4 border-b border-black/10">
-              <h3 className="text-sm font-black uppercase">Add Part / Gear</h3>
-              <button onClick={() => setShowPartModal(false)} className="cursor-pointer">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl w-full max-w-md border border-zinc-200 p-6 text-xs shadow-2xl">
+            <div className="flex justify-between items-center pb-3 mb-4 border-b border-zinc-200">
+              <h3 className="font-display text-sm font-bold">Add Part / Gear</h3>
+              <button type="button" onClick={() => setShowPartModal(false)} className="cursor-pointer text-zinc-400 hover:text-zinc-700">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleCreatePart} className="space-y-3">
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  required
-                  placeholder="SKU (e.g. PRT-SUS-005)"
-                  value={partForm.sku}
-                  onChange={(e) => setPartForm({ ...partForm, sku: e.target.value })}
-                  className="border border-black/20 px-2.5 py-2 font-mono"
-                />
-                <input
-                  required
-                  placeholder="Category (e.g. Suspension)"
-                  value={partForm.category}
-                  onChange={(e) => setPartForm({ ...partForm, category: e.target.value })}
-                  className="border border-black/20 px-2.5 py-2"
-                />
+              <input required placeholder="SKU (e.g. PRT-EXH-001)" value={pForm.sku} onChange={(e) => setPForm({ ...pForm, sku: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
+              <input required placeholder="Category (e.g. Exhaust, Brakes)" value={pForm.category} onChange={(e) => setPForm({ ...pForm, category: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
+              <input required placeholder="Part Name" value={pForm.name} onChange={(e) => setPForm({ ...pForm, name: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
+              <div className="grid grid-cols-2 gap-3">
+                <input required type="number" placeholder="Price (PHP)" value={pForm.price} onChange={(e) => setPForm({ ...pForm, price: e.target.value })} className="rounded-lg border border-zinc-300 px-3 py-2" />
+                <input required type="number" placeholder="Initial Stock" value={pForm.stock_quantity} onChange={(e) => setPForm({ ...pForm, stock_quantity: e.target.value })} className="rounded-lg border border-zinc-300 px-3 py-2" />
               </div>
-              <input
-                required
-                placeholder="Part Name *"
-                value={partForm.name}
-                onChange={(e) => setPartForm({ ...partForm, name: e.target.value })}
-                className="w-full border border-black/20 px-2.5 py-2"
-              />
-              <div className="grid grid-cols-3 gap-2">
-                <input
-                  type="number"
-                  required
-                  placeholder="Price (PHP)"
-                  value={partForm.price}
-                  onChange={(e) => setPartForm({ ...partForm, price: e.target.value })}
-                  className="border border-black/20 px-2.5 py-2"
-                />
-                <input
-                  type="number"
-                  required
-                  placeholder="Initial Stock"
-                  value={partForm.stock_quantity}
-                  onChange={(e) => setPartForm({ ...partForm, stock_quantity: e.target.value })}
-                  className="border border-black/20 px-2.5 py-2"
-                />
-                <input
-                  type="number"
-                  required
-                  placeholder="Reorder Level"
-                  value={partForm.reorder_level}
-                  onChange={(e) => setPartForm({ ...partForm, reorder_level: e.target.value })}
-                  className="border border-black/20 px-2.5 py-2"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowPartModal(false)}
-                  className="px-4 py-2 border border-black/20 uppercase cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-[#D71920] text-white font-bold uppercase cursor-pointer"
-                >
-                  Save Part
-                </button>
-              </div>
+              <input placeholder="Image URL" value={pForm.image_url} onChange={(e) => setPForm({ ...pForm, image_url: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
+              <textarea placeholder="Description" rows={2} value={pForm.description} onChange={(e) => setPForm({ ...pForm, description: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
+              <button type="submit" className="w-full py-2.5 rounded-lg bg-[#D71920] text-white font-bold uppercase tracking-wider cursor-pointer">Save Part</button>
             </form>
           </div>
         </div>
       )}
 
-      {/* Stock Adjust Modal */}
-      {adjustPart && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-white text-[#111111] w-full max-w-md border border-black/20 p-6 text-xs">
-            <h3 className="text-sm font-black uppercase mb-1">
-              Adjust Stock — {adjustPart.name}
-            </h3>
-            <p className="text-[#858585] mb-4">Current Stock: {adjustPart.stock_quantity} units</p>
-            <form onSubmit={handleStockAdjust} className="space-y-3">
-              <select
-                value={adjustForm.movement_type}
-                onChange={(e) => setAdjustForm({ ...adjustForm, movement_type: e.target.value })}
-                className="w-full border border-black/20 px-2.5 py-2 bg-white"
-              >
-                <option value="restock">Restock (+)</option>
-                <option value="adjustment">Manual Adjustment (+/-)</option>
-                <option value="damage">Damage / Write-off (-)</option>
-              </select>
-              <input
-                type="number"
-                required
-                placeholder="Quantity Delta (e.g. 5 or -2)"
-                value={adjustForm.quantity_delta}
-                onChange={(e) => setAdjustForm({ ...adjustForm, quantity_delta: e.target.value })}
-                className="w-full border border-black/20 px-2.5 py-2"
-              />
-              <input
-                placeholder="Reason / Reference note"
-                value={adjustForm.notes}
-                onChange={(e) => setAdjustForm({ ...adjustForm, notes: e.target.value })}
-                className="w-full border border-black/20 px-2.5 py-2"
-              />
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setAdjustPart(null)}
-                  className="px-4 py-2 border border-black/20 uppercase cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-[#111111] text-white font-bold uppercase cursor-pointer"
-                >
-                  Record Movement
-                </button>
+      {/* Stock Adjustment Modal */}
+      {stockModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl w-full max-w-sm border border-zinc-200 p-6 text-xs shadow-2xl">
+            <div className="flex justify-between items-center pb-3 mb-4 border-b border-zinc-200">
+              <h3 className="font-display text-sm font-bold">Adjust Stock — {stockModal.sku}</h3>
+              <button type="button" onClick={() => setStockModal(null)} className="cursor-pointer text-zinc-400 hover:text-zinc-700">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleAdjustStock} className="space-y-3">
+              <div>
+                <label className="block font-semibold text-zinc-600 mb-1">Quantity Delta (+ add / - deduct)</label>
+                <input type="number" required value={deltaQty} onChange={(e) => setDeltaQty(e.target.value)} className="w-full rounded-lg border border-zinc-300 px-3 py-2 font-mono" />
               </div>
+              <div>
+                <label className="block font-semibold text-zinc-600 mb-1">Reason</label>
+                <input required value={reason} onChange={(e) => setReason(e.target.value)} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
+              </div>
+              <button type="submit" className="w-full py-2.5 rounded-lg bg-zinc-900 text-white font-bold uppercase tracking-wider cursor-pointer">Apply Stock Change</button>
             </form>
           </div>
         </div>
+      )}
+
+      {tab === "vehicles" ? (
+        <ReportModal
+          open={reportOpen}
+          onClose={() => setReportOpen(false)}
+          title="Showroom Vehicle Inventory & Valuation Report"
+          subtitle="Current unit availability, specifications, and showroom valuation."
+          requiredPermission="catalog:read"
+          rows={vehicles}
+          filePrefix="carpeso-vehicle-inventory"
+          statusAccessor={(v) => v.status}
+          statusOptions={["available", "reserved", "sold", "maintenance"]}
+          categoryLabel="Category"
+          categoryAccessor={(v) => v.category}
+          categoryOptions={["car", "motorcycle"]}
+          buildSummary={(items) => {
+            const val = items.reduce((s, v) => s + Number(v.price || 0), 0);
+            const avail = items.filter((v) => v.status === "available").length;
+            return [
+              { label: "Total Units", value: String(items.length) },
+              { label: "Available Stock", value: String(avail) },
+              { label: "Reserved / Sold", value: String(items.length - avail) },
+              { label: "Inventory Value", value: `PHP ${val.toLocaleString()}` },
+            ];
+          }}
+          columns={[
+            { label: "SKU", value: (v) => v.sku },
+            { label: "Category", value: (v) => v.category.toUpperCase() },
+            { label: "Vehicle", value: (v) => `${v.year} ${v.brand} ${v.model}` },
+            { label: "Transmission", value: (v) => v.transmission },
+            { label: "Price (PHP)", value: (v) => Number(v.price).toLocaleString(), csvValue: (v) => v.price },
+            { label: "Status", value: (v) => v.status.toUpperCase() },
+          ]}
+        />
+      ) : (
+        <ReportModal
+          open={reportOpen}
+          onClose={() => setReportOpen(false)}
+          title="Parts & Gear Inventory Valuation Report"
+          subtitle="Warehouse stock counts, reorder thresholds, and retail stock valuation."
+          requiredPermission="catalog:read"
+          rows={parts}
+          filePrefix="carpeso-parts-inventory"
+          categoryLabel="Category"
+          categoryAccessor={(p) => p.category}
+          categoryOptions={[...new Set(parts.map((p) => p.category))]}
+          buildSummary={(items) => {
+            const units = items.reduce((s, p) => s + Number(p.stock_quantity || 0), 0);
+            const val = items.reduce((s, p) => s + Number(p.price || 0) * Number(p.stock_quantity || 0), 0);
+            const low = items.filter((p) => p.stock_quantity <= p.low_stock_threshold).length;
+            return [
+              { label: "Total SKUs", value: String(items.length) },
+              { label: "Units On Hand", value: String(units) },
+              { label: "Low-Stock Alerts", value: String(low) },
+              { label: "Stock Valuation", value: `PHP ${val.toLocaleString()}` },
+            ];
+          }}
+          columns={[
+            { label: "SKU", value: (p) => p.sku },
+            { label: "Part Name", value: (p) => p.name },
+            { label: "Category", value: (p) => p.category },
+            { label: "Unit Price (PHP)", value: (p) => Number(p.price).toLocaleString(), csvValue: (p) => p.price },
+            { label: "On Hand", value: (p) => p.stock_quantity },
+            {
+              label: "Total Value (PHP)",
+              value: (p) => (Number(p.price) * Number(p.stock_quantity)).toLocaleString(),
+              csvValue: (p) => Number(p.price) * Number(p.stock_quantity),
+            },
+          ]}
+        />
       )}
     </div>
   );

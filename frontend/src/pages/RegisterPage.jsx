@@ -1,31 +1,42 @@
 ﻿import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { BrandLogo } from "../components/BrandLogo";
+import { PasswordStrengthMeter } from "../components/PasswordStrengthMeter";
 
 export function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({
-    full_name: "",
-    email: "",
-    phone: "",
-    city: "",
-    password: "",
-  });
+
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-
-  function updateField(field, value) {
-    setForm((prev) => ({ ...prev, [field]: value }));
-  }
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
+
+    if (password !== confirmPassword) {
+      setError("Passwords do not match. Please re-enter and try again.");
+      return;
+    }
+
     setSubmitting(true);
     try {
-      await register(form);
-      navigate("/");
+      await register({
+        full_name: fullName.trim(),
+        email: email.trim(),
+        phone: phone.trim() || null,
+        password,
+      });
+      navigate("/", { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -34,115 +45,185 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#111111] text-white flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md bg-[#1C1C1C] border border-white/10 p-8">
-        <div className="mb-8">
-          <Link to="/" className="inline-flex items-center gap-2 mb-4">
-            <span className="w-7 h-7 bg-[#D71920] flex items-center justify-center font-black text-sm">
-              C
-            </span>
-            <span className="font-extrabold tracking-[0.2em] text-base">
-              CAR<span className="text-[#D71920]">PESO</span>
-            </span>
+    <div className="min-h-screen bg-[#0D0D0F] text-white grid lg:grid-cols-12">
+      {/* Left Brand Panel */}
+      <div className="hidden lg:flex lg:col-span-5 bg-[#131317] border-r border-white/10 p-12 flex-col justify-between relative overflow-hidden">
+        <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#D71920] via-[#D71920]/60 to-transparent" />
+
+        <div>
+          <Link to="/" className="inline-block">
+            <BrandLogo variant="dark" size="lg" />
           </Link>
-          <h1 className="text-2xl font-black uppercase tracking-tight">Customer Registration</h1>
-          <p className="text-xs text-[#858585] mt-1">
-            Reserve vehicles, book test drives, and track your builds.
+        </div>
+
+        <div className="space-y-4 max-w-sm">
+          <div className="text-[11px] font-semibold uppercase tracking-widest text-[#D71920]">
+            Customer Membership
+          </div>
+          <h1 className="font-display text-3xl font-bold tracking-tight leading-tight">
+            Your garage, reservations, and track-day parts in one place.
+          </h1>
+          <p className="text-xs text-zinc-400 leading-relaxed">
+            Create an account to lock showroom units, schedule private test drives, order genuine
+            parts, and track every preparation milestone live.
           </p>
         </div>
 
-        {error && (
-          <div className="mb-5 p-3 bg-[#D71920]/15 border border-[#D71920] text-xs text-white">
-            {error}
-          </div>
-        )}
+        <div className="text-[11px] text-zinc-500 border-t border-white/10 pt-5">
+          Employee accounts are provisioned exclusively by CARPESO Administration.
+        </div>
+      </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-[11px] uppercase tracking-widest text-[#858585] mb-1.5">
-              Full Name
-            </label>
-            <input
-              type="text"
-              required
-              value={form.full_name}
-              onChange={(e) => updateField("full_name", e.target.value)}
-              placeholder="Juan Dela Cruz"
-              className="w-full bg-[#111111] border border-white/15 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#D71920]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-[11px] uppercase tracking-widest text-[#858585] mb-1.5">
-              Email Address
-            </label>
-            <input
-              type="email"
-              required
-              value={form.email}
-              onChange={(e) => updateField("email", e.target.value)}
-              placeholder="juan@example.com"
-              className="w-full bg-[#111111] border border-white/15 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#D71920]"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[11px] uppercase tracking-widest text-[#858585] mb-1.5">
-                Phone
-              </label>
-              <input
-                type="text"
-                value={form.phone}
-                onChange={(e) => updateField("phone", e.target.value)}
-                placeholder="+63 917..."
-                className="w-full bg-[#111111] border border-white/15 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#D71920]"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] uppercase tracking-widest text-[#858585] mb-1.5">
-                City
-              </label>
-              <input
-                type="text"
-                value={form.city}
-                onChange={(e) => updateField("city", e.target.value)}
-                placeholder="Quezon City"
-                className="w-full bg-[#111111] border border-white/15 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#D71920]"
-              />
+      {/* Right Registration Form */}
+      <div className="lg:col-span-7 flex flex-col justify-center px-6 sm:px-12 py-10">
+        <div className="w-full max-w-md mx-auto space-y-6">
+          <div className="flex items-center justify-between">
+            <Link
+              to="/"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-400 hover:text-white transition"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back to Showroom
+            </Link>
+            <div className="lg:hidden">
+              <BrandLogo variant="dark" size="sm" />
             </div>
           </div>
 
           <div>
-            <label className="block text-[11px] uppercase tracking-widest text-[#858585] mb-1.5">
-              Password (min 8 chars)
-            </label>
-            <input
-              type="password"
-              required
-              minLength={8}
-              value={form.password}
-              onChange={(e) => updateField("password", e.target.value)}
-              placeholder="••••••••"
-              className="w-full bg-[#111111] border border-white/15 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#D71920]"
-            />
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
+              Create your account
+            </h2>
+            <p className="text-xs text-zinc-400 mt-1">
+              Register as a CARPESO customer to reserve vehicles and order parts.
+            </p>
           </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full py-3 bg-[#D71920] hover:bg-[#b5141a] disabled:opacity-50 text-xs font-bold uppercase tracking-widest transition cursor-pointer"
-          >
-            {submitting ? "Creating Account..." : "Create Customer Account"}
-          </button>
-        </form>
+          {error && (
+            <div
+              role="alert"
+              className="p-3.5 rounded-lg bg-[#D71920]/15 border border-[#D71920]/50 text-xs text-red-200 leading-relaxed"
+            >
+              {error}
+            </div>
+          )}
 
-        <p className="mt-6 text-xs text-[#858585] text-center">
-          Already registered?{" "}
-          <Link to="/login" className="text-white underline hover:text-[#D71920]">
-            Sign in here
-          </Link>
-        </p>
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            <div>
+              <label className="block text-xs font-medium text-zinc-300 mb-1">Full Name *</label>
+              <input
+                type="text"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Juan Dela Cruz"
+                className="w-full rounded-lg bg-[#16161A] border border-white/10 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D71920] transition"
+              />
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1">
+                  Email Address *
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  className="w-full rounded-lg bg-[#16161A] border border-white/10 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D71920] transition"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-zinc-300 mb-1">
+                  Mobile Number
+                </label>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="0917 000 0000"
+                  className="w-full rounded-lg bg-[#16161A] border border-white/10 px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D71920] transition"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-zinc-300 mb-1">Password *</label>
+              <div className="relative">
+                <input
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Create a strong password"
+                  className="w-full rounded-lg bg-[#16161A] border border-white/10 pl-3.5 pr-10 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D71920] transition"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+              <PasswordStrengthMeter password={password} />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-zinc-300 mb-1">
+                Confirm Password *
+              </label>
+              <div className="relative">
+                <input
+                  type={showConfirm ? "text" : "password"}
+                  required
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter your password"
+                  className="w-full rounded-lg bg-[#16161A] border border-white/10 pl-3.5 pr-10 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D71920] transition"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirm((prev) => !prev)}
+                  aria-label={showConfirm ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white transition cursor-pointer"
+                >
+                  {showConfirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full mt-2 py-3 rounded-lg bg-[#D71920] hover:bg-[#b8141a] disabled:opacity-60 text-xs font-bold uppercase tracking-wider text-white flex items-center justify-center gap-2 transition cursor-pointer disabled:cursor-not-allowed"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Creating your account...
+                </>
+              ) : (
+                "Create Account"
+              )}
+            </button>
+          </form>
+
+          <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-zinc-400">
+            <span>Already have an account?</span>
+            <Link to="/login" className="font-semibold text-white hover:text-[#D71920] transition">
+              Sign in instead →
+            </Link>
+          </div>
+        </div>
       </div>
     </div>
   );

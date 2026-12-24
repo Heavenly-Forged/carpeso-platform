@@ -1,50 +1,67 @@
-﻿const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000/api/v1";
-
-let accessToken = null;
-
-export function setAccessToken(token) {
-  accessToken = token;
-}
+﻿const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1";
+const TOKEN_KEY = "carpeso_access_token";
 
 export function getAccessToken() {
-  return accessToken;
+  return localStorage.getItem(TOKEN_KEY);
 }
 
-export async function apiRequest(path, options = {}, _retried = false) {
+export function setAccessToken(token) {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+export function clearAccessToken() {
+  localStorage.removeItem(TOKEN_KEY);
+}
+
+export async function apiRequest(path, options = {}) {
+  const token = getAccessToken();
   const headers = {
-    "Content-Type": "application/json",
     ...(options.headers || {}),
   };
 
-  if (accessToken) {
-    headers.Authorization = `Bearer ${accessToken}`;
+  if (!(options.body instanceof FormData) && !headers["Content-Type"]) {
+    headers["Content-Type"] = "application/json";
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-    credentials: "include",
-  });
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
 
-  if (response.status === 401 && !_retried && !path.startsWith("/auth/login") && !path.startsWith("/auth/refresh")) {
-    const refreshRes = await fetch(`${API_BASE}/auth/refresh`, {
-      method: "POST",
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers,
       credentials: "include",
     });
-    if (refreshRes.ok) {
-      const refreshData = await refreshRes.json();
-      setAccessToken(refreshData.access_token);
-      return apiRequest(path, options, true);
+  } catch {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      throw new Error("Unable to connect. Please check your internet connection and try again.");
     }
-    setAccessToken(null);
+    throw new Error(
+      "Unable to reach the CARPESO server. Please check your connection or try again in a moment."
+    );
+  }
+
+  if (response.status === 204) {
+    return null;
+  }
+
+  if ([502, 503, 504].includes(response.status)) {
+    throw new Error("The CARPESO server is temporarily unavailable. Please try again shortly.");
   }
 
   const data = await response.json().catch(() => ({}));
+
   if (!response.ok) {
-    const message = Array.isArray(data.detail)
-      ? data.detail.map((e) => e.msg).join(", ")
-      : data.detail || "Request failed";
-    throw new Error(message);
+    const detail = Array.isArray(data.detail)
+      ? data.detail.map((d) => d.msg).join(", ")
+      : data.detail || "Something went wrong. Please try again.";
+    throw new Error(detail);
   }
 
   return data;

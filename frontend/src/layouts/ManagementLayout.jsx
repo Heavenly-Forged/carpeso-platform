@@ -1,9 +1,11 @@
-﻿import { NavLink, Outlet, useNavigate } from "react-router-dom";
+﻿import { useState } from "react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
   Briefcase,
   CalendarCheck,
   ClipboardCheck,
   DollarSign,
+  ExternalLink,
   LayoutDashboard,
   LogOut,
   Package,
@@ -11,39 +13,37 @@ import {
   Users,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { BrandLogo } from "../components/BrandLogo";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 
 export function ManagementLayout() {
   const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
 
-  async function handleLogout() {
+  async function handleConfirmLogout() {
+    setConfirmLogoutOpen(false);
     await logout();
-    navigate("/login");
+    navigate("/", { replace: true });
   }
 
   const navClass = ({ isActive }) =>
-    `flex items-center gap-3 px-3 py-2.5 transition ${
+    `flex items-center gap-3 px-3 py-2.5 rounded-md text-xs font-medium transition ${
       isActive
-        ? "bg-[#1C1C1C] text-white border-l-2 border-[#D71920]"
-        : "text-[#858585] hover:text-white hover:bg-[#1C1C1C]/60"
+        ? "bg-white/10 text-white font-semibold"
+        : "text-zinc-400 hover:text-white hover:bg-white/5"
     }`;
 
   return (
-    <div className="min-h-screen flex bg-[#F2F2F2] text-[#111111]">
-      <aside className="w-64 bg-[#111111] text-white flex flex-col border-r border-white/10 shrink-0">
-        <div className="h-16 px-6 flex items-center gap-2.5 border-b border-white/10">
-          <span className="w-7 h-7 bg-[#D71920] flex items-center justify-center font-black text-sm">
-            C
-          </span>
-          <div>
-            <div className="font-extrabold tracking-[0.18em] text-sm">
-              CAR<span className="text-[#D71920]">PESO</span>
-            </div>
-            <div className="text-[10px] uppercase tracking-widest text-[#858585]">Operations</div>
-          </div>
+    <div className="min-h-screen flex bg-[#F4F4F6] text-[#111113]">
+      <aside className="w-64 bg-[#111114] text-white flex flex-col border-r border-white/10 shrink-0">
+        <div className="h-16 px-5 flex items-center border-b border-white/10">
+          <Link to="/manage">
+            <BrandLogo variant="dark" size="sm" showTagline />
+          </Link>
         </div>
 
-        <nav className="flex-1 p-4 space-y-1 text-xs uppercase tracking-wider">
+        <nav className="flex-1 p-3.5 space-y-1">
           <NavLink to="/manage" end className={navClass}>
             <LayoutDashboard className="w-4 h-4 text-[#D71920]" />
             Dashboard
@@ -101,25 +101,37 @@ export function ManagementLayout() {
           )}
         </nav>
 
-        <div className="p-4 border-t border-white/10">
-          <div className="text-xs font-semibold truncate">{user?.full_name}</div>
-          <div className="text-[11px] text-[#858585] truncate mb-3">{user?.roles.join(", ")}</div>
+        <div className="p-4 border-t border-white/10 space-y-3">
+          <div>
+            <div className="text-xs font-semibold truncate">{user?.full_name}</div>
+            <div className="text-[11px] text-zinc-400 truncate">{user?.roles.join(", ")}</div>
+          </div>
+
+          <Link
+            to="/"
+            className="w-full flex items-center justify-center gap-1.5 py-2 rounded-md text-[11px] font-medium text-zinc-300 hover:text-white bg-white/5 hover:bg-white/10 transition"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            Public Showroom
+          </Link>
+
           <button
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 py-2 text-xs uppercase tracking-wider bg-[#1C1C1C] hover:bg-[#D71920] transition cursor-pointer"
+            type="button"
+            onClick={() => setConfirmLogoutOpen(true)}
+            className="w-full flex items-center justify-center gap-2 py-2 rounded-md text-xs font-medium bg-[#1C1C21] hover:bg-[#D71920] transition cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
-            Sign Out
+            Log out
           </button>
         </div>
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-white border-b border-black/10 px-8 flex items-center justify-between">
-          <h1 className="text-sm font-bold uppercase tracking-widest text-[#111111]">
+        <header className="h-16 bg-white border-b border-zinc-200 px-8 flex items-center justify-between">
+          <h1 className="font-display text-sm font-bold tracking-tight text-zinc-900">
             Management Portal
           </h1>
-          <span className="text-xs px-2.5 py-1 bg-[#111111] text-white font-mono">
+          <span className="text-xs px-3 py-1 rounded-md bg-zinc-100 text-zinc-700 font-mono border border-zinc-200">
             {user?.email}
           </span>
         </header>
@@ -128,6 +140,17 @@ export function ManagementLayout() {
           <Outlet />
         </main>
       </div>
+
+      <ConfirmDialog
+        open={confirmLogoutOpen}
+        variant="light"
+        title="Log out of Operations Portal?"
+        message="Your session will end and you will be redirected to the public CARPESO showroom."
+        confirmLabel="Log out"
+        cancelLabel="Cancel"
+        onConfirm={handleConfirmLogout}
+        onCancel={() => setConfirmLogoutOpen(false)}
+      />
     </div>
   );
 }
