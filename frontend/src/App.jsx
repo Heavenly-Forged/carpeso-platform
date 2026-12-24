@@ -1,0 +1,51 @@
+﻿import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "./context/AuthContext";
+import { ProtectedRoute } from "./components/ProtectedRoute";
+import { CustomerLayout } from "./layouts/CustomerLayout";
+import { ManagementLayout } from "./layouts/ManagementLayout";
+import { LoginPage } from "./pages/LoginPage";
+import { RegisterPage } from "./pages/RegisterPage";
+import { CustomerHomePlaceholder } from "./pages/CustomerHomePlaceholder";
+import { VehiclesCatalogPage } from "./pages/VehiclesCatalogPage";
+import { VehicleDetailPage } from "./pages/VehicleDetailPage";
+import { PartsCatalogPage } from "./pages/PartsCatalogPage";
+import { ManagementDashboardPlaceholder } from "./pages/ManagementDashboardPlaceholder";
+import { InventoryManagePage } from "./pages/InventoryManagePage";
+import { AdminUsersRolesPage } from "./pages/AdminUsersRolesPage";
+import { AdminAuditLogsPage } from "./pages/AdminAuditLogsPage";
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+
+          <Route element={<CustomerLayout />}>
+            <Route path="/" element={<CustomerHomePlaceholder />} />
+            <Route path="/vehicles" element={<VehiclesCatalogPage />} />
+            <Route path="/vehicles/:vehicleId" element={<VehicleDetailPage />} />
+            <Route path="/parts" element={<PartsCatalogPage />} />
+          </Route>
+
+          <Route
+            path="/manage"
+            element={
+              <ProtectedRoute allowedUserType="employee">
+                <ManagementLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<ManagementDashboardPlaceholder />} />
+            <Route path="inventory" element={<InventoryManagePage />} />
+            <Route path="users" element={<AdminUsersRolesPage />} />
+            <Route path="audit" element={<AdminAuditLogsPage />} />
+          </Route>
+
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}

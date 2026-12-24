@@ -1,0 +1,16 @@
+﻿@import "tailwindcss";
+
+@theme {
+  --color-deep-black: #111111;
+  --color-charcoal: #1C1C1C;
+  --color-racing-red: #D71920;
+  --color-soft-gray: #F2F2F2;
+  --color-steel-gray: #858585;
+}
+
+body {
+  background-color: #111111;
+  color: #FFFFFF;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  margin: 0;
+}
