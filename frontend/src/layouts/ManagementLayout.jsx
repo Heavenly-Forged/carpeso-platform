@@ -1,5 +1,6 @@
 ﻿import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
+  Briefcase,
   CalendarCheck,
   ClipboardCheck,
   DollarSign,
@@ -46,6 +47,11 @@ export function ManagementLayout() {
           <NavLink to="/manage" end className={navClass}>
             <LayoutDashboard className="w-4 h-4 text-[#D71920]" />
             Dashboard
+          </NavLink>
+
+          <NavLink to="/manage/hr" className={navClass}>
+            <Briefcase className="w-4 h-4 text-[#D71920]" />
+            {hasPermission("hr:manage") ? "HR & My Attendance" : "My HR & Attendance"}
           </NavLink>
 
           {(hasPermission("reservations:manage") || hasPermission("appointments:manage")) && (

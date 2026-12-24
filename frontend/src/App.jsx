@@ -12,6 +12,7 @@ import { VehicleDetailPage } from "./pages/VehicleDetailPage";
 import { PartsCatalogPage } from "./pages/PartsCatalogPage";
 import { MyBookingsPage } from "./pages/MyBookingsPage";
 import { ManagementDashboardPlaceholder } from "./pages/ManagementDashboardPlaceholder";
+import { HRPortalPage } from "./pages/HRPortalPage";
 import { SalesManagePage } from "./pages/SalesManagePage";
 import { OrdersManagePage } from "./pages/OrdersManagePage";
 import { AccountingManagePage } from "./pages/AccountingManagePage";
@@ -52,6 +53,7 @@ export default function App() {
               }
             >
               <Route index element={<ManagementDashboardPlaceholder />} />
+              <Route path="hr" element={<HRPortalPage />} />
               <Route path="sales" element={<SalesManagePage />} />
               <Route path="orders" element={<OrdersManagePage />} />
               <Route path="accounting" element={<AccountingManagePage />} />
