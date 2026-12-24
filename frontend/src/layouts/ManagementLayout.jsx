@@ -1,5 +1,14 @@
 ﻿import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { CalendarCheck, ClipboardCheck, LayoutDashboard, LogOut, Package, Shield, Users } from "lucide-react";
+import {
+  CalendarCheck,
+  ClipboardCheck,
+  DollarSign,
+  LayoutDashboard,
+  LogOut,
+  Package,
+  Shield,
+  Users,
+} from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
 export function ManagementLayout() {
@@ -52,6 +61,15 @@ export function ManagementLayout() {
             <NavLink to="/manage/orders" className={navClass}>
               <ClipboardCheck className="w-4 h-4 text-[#D71920]" />
               Orders & Progress
+            </NavLink>
+          )}
+
+          {(hasPermission("payments:verify") ||
+            hasPermission("invoices:manage") ||
+            hasPermission("ledger:view")) && (
+            <NavLink to="/manage/accounting" className={navClass}>
+              <DollarSign className="w-4 h-4 text-[#D71920]" />
+              Accounting & Ledger
             </NavLink>
           )}
 

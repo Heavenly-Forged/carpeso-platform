@@ -14,6 +14,7 @@ import { MyBookingsPage } from "./pages/MyBookingsPage";
 import { ManagementDashboardPlaceholder } from "./pages/ManagementDashboardPlaceholder";
 import { SalesManagePage } from "./pages/SalesManagePage";
 import { OrdersManagePage } from "./pages/OrdersManagePage";
+import { AccountingManagePage } from "./pages/AccountingManagePage";
 import { InventoryManagePage } from "./pages/InventoryManagePage";
 import { AdminUsersRolesPage } from "./pages/AdminUsersRolesPage";
 import { AdminAuditLogsPage } from "./pages/AdminAuditLogsPage";
@@ -53,6 +54,7 @@ export default function App() {
               <Route index element={<ManagementDashboardPlaceholder />} />
               <Route path="sales" element={<SalesManagePage />} />
               <Route path="orders" element={<OrdersManagePage />} />
+              <Route path="accounting" element={<AccountingManagePage />} />
               <Route path="inventory" element={<InventoryManagePage />} />
               <Route path="users" element={<AdminUsersRolesPage />} />
               <Route path="audit" element={<AdminAuditLogsPage />} />
