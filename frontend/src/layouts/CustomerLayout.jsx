@@ -1,9 +1,12 @@
 ﻿import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import { Car, LogOut, User } from "lucide-react";
+import { Car, LogOut, ShoppingBag, User } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useCart } from "../context/CartContext";
+import { CartDrawer } from "../components/CartDrawer";
 
 export function CustomerLayout() {
   const { user, logout } = useAuth();
+  const { totalCount, setDrawerOpen } = useCart();
   const navigate = useNavigate();
 
   async function handleLogout() {
@@ -32,11 +35,24 @@ export function CustomerLayout() {
             <NavLink to="/vehicles" className={navClass}>Vehicles</NavLink>
             <NavLink to="/parts" className={navClass}>Parts & Gear</NavLink>
             {user?.user_type === "customer" && (
-              <NavLink to="/my-bookings" className={navClass}>My Bookings</NavLink>
+              <NavLink to="/my-bookings" className={navClass}>My Garage & Orders</NavLink>
             )}
           </nav>
 
           <div className="flex items-center gap-3">
+            <button
+              onClick={() => setDrawerOpen(true)}
+              className="relative flex items-center gap-1.5 px-3 py-1.5 text-xs uppercase tracking-wider bg-[#1C1C1C] hover:border-[#D71920] border border-white/15 transition cursor-pointer"
+            >
+              <ShoppingBag className="w-3.5 h-3.5 text-[#D71920]" />
+              <span className="hidden sm:inline">Cart</span>
+              {totalCount > 0 && (
+                <span className="px-1.5 py-0.2 bg-[#D71920] text-white text-[10px] font-bold">
+                  {totalCount}
+                </span>
+              )}
+            </button>
+
             {user ? (
               <>
                 {user.user_type === "customer" && (
@@ -44,7 +60,7 @@ export function CustomerLayout() {
                     to="/my-bookings"
                     className="md:hidden px-2.5 py-1.5 text-[11px] uppercase tracking-wider bg-[#1C1C1C] border border-white/15"
                   >
-                    Bookings
+                    Garage
                   </Link>
                 )}
                 {user.user_type === "employee" && (
@@ -86,6 +102,8 @@ export function CustomerLayout() {
           </div>
         </div>
       </header>
+
+      <CartDrawer />
 
       <main className="flex-1">
         <Outlet />

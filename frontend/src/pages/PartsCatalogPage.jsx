@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from "react";
-import { Search } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { apiRequest } from "../services/api";
+import { useCart } from "../context/CartContext";
 
 const PART_CATEGORIES = [
   "",
@@ -13,6 +14,7 @@ const PART_CATEGORIES = [
 ];
 
 export function PartsCatalogPage() {
+  const { addItem } = useCart();
   const [parts, setParts] = useState([]);
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
@@ -127,7 +129,7 @@ export function PartsCatalogPage() {
                 </div>
               </div>
 
-              <div className="p-4 pt-3 border-t border-white/10 flex items-center justify-between">
+              <div className="p-4 pt-3 border-t border-white/10 flex items-center justify-between gap-2">
                 <div>
                   <div className="text-sm font-extrabold text-[#D71920]">
                     PHP {Number(p.price).toLocaleString()}
@@ -136,9 +138,13 @@ export function PartsCatalogPage() {
                     {p.stock_quantity > 0 ? `${p.stock_quantity} in stock` : "Out of stock"}
                   </div>
                 </div>
-                <span className="px-2.5 py-1 bg-[#111111] border border-white/15 text-[10px] uppercase tracking-wider text-[#858585]">
-                  Cart (Phase 5)
-                </span>
+                <button
+                  disabled={p.stock_quantity <= 0}
+                  onClick={() => addItem(p, 1)}
+                  className="inline-flex items-center gap-1 px-3 py-2 bg-[#D71920] hover:bg-[#b5141a] disabled:opacity-40 text-[11px] font-bold uppercase tracking-wider cursor-pointer disabled:cursor-not-allowed"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Add
+                </button>
               </div>
             </div>
           ))}
