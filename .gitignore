@@ -9,11 +9,16 @@ __pycache__/
 *.py[cod]
 *$py.class
 .pytest_cache/
+uploads/
+backend/uploads/
 
 # Node / Frontend
 node_modules/
 dist/
 .vite/
+
+# Logs
+*.log
 
 # OS & Editors
 .DS_Store

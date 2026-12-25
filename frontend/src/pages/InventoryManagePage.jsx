@@ -1,8 +1,9 @@
 ﻿import { useEffect, useState } from "react";
-import { FileSpreadsheet, Plus, X } from "lucide-react";
+import { FileSpreadsheet, Loader2, Plus, X } from "lucide-react";
 import { apiRequest } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { ReportModal } from "../components/ReportModal";
+import { ProductImageField } from "../components/ProductImageField";
 
 export function InventoryManagePage() {
   const { hasPermission } = useAuth();
@@ -13,6 +14,9 @@ export function InventoryManagePage() {
   const [reportOpen, setReportOpen] = useState(false);
 
   const [showVehicleModal, setShowVehicleModal] = useState(false);
+  const [vImgMode, setVImgMode] = useState("url");
+  const [vImgFile, setVImgFile] = useState(null);
+  const [savingVehicle, setSavingVehicle] = useState(false);
   const [vForm, setVForm] = useState({
     sku: "",
     category: "car",
@@ -30,6 +34,9 @@ export function InventoryManagePage() {
   });
 
   const [showPartModal, setShowPartModal] = useState(false);
+  const [pImgMode, setPImgMode] = useState("url");
+  const [pImgFile, setPImgFile] = useState(null);
+  const [savingPart, setSavingPart] = useState(false);
   const [pForm, setPForm] = useState({
     sku: "",
     category: "Brakes",
@@ -58,23 +65,48 @@ export function InventoryManagePage() {
     loadAll();
   }, []);
 
+  async function uploadImageIfNeeded(mode, file, currentUrl) {
+    if (mode === "upload" && file) {
+      const formData = new FormData();
+      formData.append("file", file);
+      const uploaded = await apiRequest("/inventory/upload-image", {
+        method: "POST",
+        body: formData,
+      });
+      return uploaded.image_url;
+    }
+    return currentUrl.trim() || null;
+  }
+
   async function handleCreateVehicle(e) {
     e.preventDefault();
+    setSavingVehicle(true);
     try {
+      const resolvedImageUrl = await uploadImageIfNeeded(
+        vImgMode,
+        vImgFile,
+        vForm.primary_image_url
+      );
+
       await apiRequest("/inventory/vehicles", {
         method: "POST",
         body: JSON.stringify({
           ...vForm,
+          primary_image_url: resolvedImageUrl,
           year: Number(vForm.year),
           price: Number(vForm.price),
           mileage_km: Number(vForm.mileage_km),
         }),
       });
       setShowVehicleModal(false);
+      setVImgFile(null);
+      setVImgMode("url");
       setBanner({ type: "success", text: "Vehicle added to showroom inventory." });
       loadAll();
     } catch (err) {
       setBanner({ type: "error", text: err.message });
+    } finally {
+      setSavingVehicle(false);
     }
   }
 
@@ -92,21 +124,29 @@ export function InventoryManagePage() {
 
   async function handleCreatePart(e) {
     e.preventDefault();
+    setSavingPart(true);
     try {
+      const resolvedImageUrl = await uploadImageIfNeeded(pImgMode, pImgFile, pForm.image_url);
+
       await apiRequest("/inventory/parts", {
         method: "POST",
         body: JSON.stringify({
           ...pForm,
+          image_url: resolvedImageUrl,
           price: Number(pForm.price),
           stock_quantity: Number(pForm.stock_quantity),
           low_stock_threshold: Number(pForm.low_stock_threshold),
         }),
       });
       setShowPartModal(false);
+      setPImgFile(null);
+      setPImgMode("url");
       setBanner({ type: "success", text: "Part created in catalog." });
       loadAll();
     } catch (err) {
       setBanner({ type: "error", text: err.message });
+    } finally {
+      setSavingPart(false);
     }
   }
 
@@ -132,7 +172,7 @@ export function InventoryManagePage() {
         <div>
           <h2 className="font-display text-xl font-bold tracking-tight">Catalog & Stock Inventory</h2>
           <p className="text-xs text-zinc-500">
-            Manage vehicles, parts pricing, and warehouse stock adjustments.
+            Manage vehicles, parts pricing, product images, and warehouse stock adjustments.
           </p>
         </div>
 
@@ -209,6 +249,7 @@ export function InventoryManagePage() {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                <th className="py-3 px-4">Preview</th>
                 <th className="py-3 px-4">SKU</th>
                 <th className="py-3 px-4">Vehicle</th>
                 <th className="py-3 px-4">Category</th>
@@ -220,6 +261,19 @@ export function InventoryManagePage() {
             <tbody className="divide-y divide-zinc-200">
               {vehicles.map((v) => (
                 <tr key={v.id}>
+                  <td className="py-2.5 px-4">
+                    <div className="w-14 h-10 rounded bg-zinc-900 overflow-hidden flex items-center justify-center">
+                      {v.primary_image_url ? (
+                        <img
+                          src={v.primary_image_url}
+                          alt={`${v.brand} ${v.model}`}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span className="text-[9px] text-zinc-500">None</span>
+                      )}
+                    </div>
+                  </td>
                   <td className="py-3 px-4 font-mono text-zinc-500">{v.sku}</td>
                   <td className="py-3 px-4 font-semibold">
                     {v.year} {v.brand} {v.model}
@@ -251,6 +305,7 @@ export function InventoryManagePage() {
           <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+                <th className="py-3 px-4">Preview</th>
                 <th className="py-3 px-4">SKU</th>
                 <th className="py-3 px-4">Part Name</th>
                 <th className="py-3 px-4">Category</th>
@@ -262,6 +317,19 @@ export function InventoryManagePage() {
             <tbody className="divide-y divide-zinc-200">
               {parts.map((p) => (
                 <tr key={p.id}>
+                  <td className="py-2.5 px-4">
+                    <div className="w-12 h-10 rounded bg-zinc-900 overflow-hidden flex items-center justify-center">
+                      {p.image_url ? (
+                        <img
+                          src={p.image_url}
+                          alt={p.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <span className="text-[9px] text-zinc-500">None</span>
+                      )}
+                    </div>
+                  </td>
                   <td className="py-3 px-4 font-mono text-zinc-500">{p.sku}</td>
                   <td className="py-3 px-4 font-semibold">{p.name}</td>
                   <td className="py-3 px-4">{p.category}</td>
@@ -300,7 +368,7 @@ export function InventoryManagePage() {
       {/* Add Vehicle Modal */}
       {showVehicleModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl w-full max-w-lg border border-zinc-200 p-6 text-xs max-h-[90vh] overflow-y-auto shadow-2xl">
+          <div className="bg-white rounded-xl w-full max-w-lg border border-zinc-200 p-6 text-xs max-h-[92vh] overflow-y-auto shadow-2xl">
             <div className="flex justify-between items-center pb-3 mb-4 border-b border-zinc-200">
               <h3 className="font-display text-sm font-bold">Add Vehicle Listing</h3>
               <button type="button" onClick={() => setShowVehicleModal(false)} className="cursor-pointer text-zinc-400 hover:text-zinc-700">
@@ -323,9 +391,24 @@ export function InventoryManagePage() {
               </div>
               <input placeholder="Engine Spec" value={vForm.engine_spec} onChange={(e) => setVForm({ ...vForm, engine_spec: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
               <input placeholder="Color" value={vForm.color} onChange={(e) => setVForm({ ...vForm, color: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
-              <input placeholder="Image URL" value={vForm.primary_image_url} onChange={(e) => setVForm({ ...vForm, primary_image_url: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
+
+              <ProductImageField
+                mode={vImgMode}
+                onModeChange={setVImgMode}
+                imageUrl={vForm.primary_image_url}
+                onImageUrlChange={(val) => setVForm({ ...vForm, primary_image_url: val })}
+                selectedFile={vImgFile}
+                onFileChange={setVImgFile}
+              />
+
               <textarea placeholder="Description" rows={2} value={vForm.description} onChange={(e) => setVForm({ ...vForm, description: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
-              <button type="submit" className="w-full py-2.5 rounded-lg bg-[#D71920] text-white font-bold uppercase tracking-wider cursor-pointer">Save Vehicle</button>
+              <button
+                type="submit"
+                disabled={savingVehicle}
+                className="w-full py-2.5 rounded-lg bg-[#D71920] disabled:opacity-60 text-white font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {savingVehicle ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving Vehicle...</> : "Save Vehicle"}
+              </button>
             </form>
           </div>
         </div>
@@ -334,7 +417,7 @@ export function InventoryManagePage() {
       {/* Add Part Modal */}
       {showPartModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl w-full max-w-md border border-zinc-200 p-6 text-xs shadow-2xl">
+          <div className="bg-white rounded-xl w-full max-w-md border border-zinc-200 p-6 text-xs max-h-[92vh] overflow-y-auto shadow-2xl">
             <div className="flex justify-between items-center pb-3 mb-4 border-b border-zinc-200">
               <h3 className="font-display text-sm font-bold">Add Part / Gear</h3>
               <button type="button" onClick={() => setShowPartModal(false)} className="cursor-pointer text-zinc-400 hover:text-zinc-700">
@@ -349,9 +432,24 @@ export function InventoryManagePage() {
                 <input required type="number" placeholder="Price (PHP)" value={pForm.price} onChange={(e) => setPForm({ ...pForm, price: e.target.value })} className="rounded-lg border border-zinc-300 px-3 py-2" />
                 <input required type="number" placeholder="Initial Stock" value={pForm.stock_quantity} onChange={(e) => setPForm({ ...pForm, stock_quantity: e.target.value })} className="rounded-lg border border-zinc-300 px-3 py-2" />
               </div>
-              <input placeholder="Image URL" value={pForm.image_url} onChange={(e) => setPForm({ ...pForm, image_url: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
+
+              <ProductImageField
+                mode={pImgMode}
+                onModeChange={setPImgMode}
+                imageUrl={pForm.image_url}
+                onImageUrlChange={(val) => setPForm({ ...pForm, image_url: val })}
+                selectedFile={pImgFile}
+                onFileChange={setPImgFile}
+              />
+
               <textarea placeholder="Description" rows={2} value={pForm.description} onChange={(e) => setPForm({ ...pForm, description: e.target.value })} className="w-full rounded-lg border border-zinc-300 px-3 py-2" />
-              <button type="submit" className="w-full py-2.5 rounded-lg bg-[#D71920] text-white font-bold uppercase tracking-wider cursor-pointer">Save Part</button>
+              <button
+                type="submit"
+                disabled={savingPart}
+                className="w-full py-2.5 rounded-lg bg-[#D71920] disabled:opacity-60 text-white font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {savingPart ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving Part...</> : "Save Part"}
+              </button>
             </form>
           </div>
         </div>

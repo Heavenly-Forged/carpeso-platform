@@ -1,8 +1,9 @@
 ﻿import { useEffect, useState } from "react";
-import { CheckCircle, FileSpreadsheet, Plus, X, XCircle } from "lucide-react";
+import { CheckCircle, Download, FileSpreadsheet, Plus, X, XCircle } from "lucide-react";
 import { apiRequest } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { ReportModal } from "../components/ReportModal";
+import { downloadInvoicePdf } from "../utils/invoicePdf";
 
 export function AccountingManagePage() {
   const { hasPermission } = useAuth();
@@ -52,7 +53,7 @@ export function AccountingManagePage() {
         type: "success",
         text:
           status === "verified"
-            ? "Payment verified! Official invoice & ledger income entry automatically generated."
+            ? "Simulated payment verified! Official invoice & ledger entry generated."
             : "Payment proof marked as rejected.",
       });
       loadAll();
@@ -98,7 +99,7 @@ export function AccountingManagePage() {
             Accounting, Invoices & Financial Ledger
           </h2>
           <p className="text-xs text-zinc-500">
-            Verify customer payment proofs, issue VAT-itemized invoices, and track company cashflow.
+            Verify simulated customer payment proofs, download VAT invoices, and track ledger cashflow.
           </p>
         </div>
 
@@ -267,7 +268,7 @@ export function AccountingManagePage() {
         </div>
       )}
 
-      {tab === "invoices" && (
+      {tab === "invoices" && hasPermission("invoices:manage") && (
         <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
@@ -278,6 +279,7 @@ export function AccountingManagePage() {
                 <th className="py-3 px-4">Vatable Subtotal</th>
                 <th className="py-3 px-4">12% VAT</th>
                 <th className="py-3 px-4">Total Amount</th>
+                <th className="py-3 px-4 text-right">Download</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200">
@@ -289,6 +291,15 @@ export function AccountingManagePage() {
                   <td className="py-3 px-4 font-mono">PHP {Number(inv.subtotal).toLocaleString()}</td>
                   <td className="py-3 px-4 font-mono">PHP {Number(inv.tax_amount).toLocaleString()}</td>
                   <td className="py-3 px-4 font-mono font-bold">PHP {Number(inv.total_amount).toLocaleString()}</td>
+                  <td className="py-3 px-4 text-right">
+                    <button
+                      type="button"
+                      onClick={() => downloadInvoicePdf(inv)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-[#D71920] text-white text-[11px] font-semibold transition cursor-pointer"
+                    >
+                      <Download className="w-3 h-3" /> PDF
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -449,7 +460,7 @@ export function AccountingManagePage() {
           open={reportOpen}
           onClose={() => setReportOpen(false)}
           title="Official VAT Invoices Register"
-          subtitle="Issued tax invoices with vatable subtotal and 12% VAT breakdown."
+          subtitle="Issued tax invoices with vatable subtotal and 12% VAT breakdown (Simulated Records)."
           requiredPermission="invoices:manage"
           rows={invoices}
           filePrefix="carpeso-vat-invoices"

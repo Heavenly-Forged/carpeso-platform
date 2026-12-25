@@ -154,3 +154,47 @@ def manage_get_movements(
     _: User = Depends(require_permission("catalog:read")),
 ):
     return list_inventory_movements(db, limit=limit)
+
+import uuid
+from pathlib import Path
+from fastapi import File, Request, UploadFile
+
+ALLOWED_IMAGE_TYPES = {
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/png": ".png",
+    "image/webp": ".webp",
+}
+MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+@inventory_router.post("/upload-image")
+async def upload_product_image(
+    request: Request,
+    file: UploadFile = File(...),
+    current_user=Depends(require_permission("catalog:write")),
+):
+    if file.content_type not in ALLOWED_IMAGE_TYPES:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported image format. Please upload a JPG, JPEG, PNG, or WebP file.",
+        )
+
+    raw = await file.read()
+    if len(raw) == 0:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(raw) > MAX_IMAGE_BYTES:
+        raise HTTPException(
+            status_code=400,
+            detail="Image exceeds the 5 MB maximum upload size.",
+        )
+
+    ext = ALLOWED_IMAGE_TYPES[file.content_type]
+    filename = f"{uuid.uuid4().hex}{ext}"
+    dest_dir = Path(__file__).resolve().parents[3] / "uploads" / "products"
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    dest_path = dest_dir / filename
+    dest_path.write_bytes(raw)
+
+    base_url = str(request.base_url).rstrip("/")
+    return {"image_url": f"{base_url}/uploads/products/{filename}", "filename": filename}

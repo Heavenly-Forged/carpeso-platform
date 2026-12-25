@@ -1,5 +1,7 @@
-﻿from fastapi import Depends, FastAPI, HTTPException
+﻿from pathlib import Path
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -13,7 +15,7 @@ from app.domains.hr.router import router as hr_router
 from app.domains.orders.router import router as orders_router
 from app.domains.sales.router import router as sales_router
 
-app = FastAPI(title=settings.APP_NAME, version="0.7.0")
+app = FastAPI(title=settings.APP_NAME, version="0.8.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -22,6 +24,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(UPLOAD_DIR)), name="uploads")
 
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(admin_router, prefix="/api/v1")
