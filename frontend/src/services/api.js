@@ -1,4 +1,5 @@
-﻿const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000/api/v1";
+﻿const rawBase = (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(/\/+$/, "");
+const API_BASE = rawBase.endsWith("/api/v1") ? rawBase : `${rawBase}/api/v1`;
 const TOKEN_KEY = "carpeso_access_token";
 
 export function getAccessToken() {
