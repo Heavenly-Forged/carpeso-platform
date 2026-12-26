@@ -1,7 +1,7 @@
-﻿import { useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
-import {
-  Briefcase,
+import { useState } from "react";
+import { useEffect } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Briefcase,
   CalendarCheck,
   ClipboardCheck,
   DollarSign,
@@ -10,8 +10,7 @@ import {
   LogOut,
   Package,
   Shield,
-  Users,
-} from "lucide-react";
+  Users, Menu, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { BrandLogo } from "../components/BrandLogo";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -20,11 +19,20 @@ export function ManagementLayout() {
   const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const location = useLocation();
+
+  useEffect(() => {
+    setMobileNavOpen(false);
+  }, [location.pathname]);
 
   async function handleConfirmLogout() {
     setConfirmLogoutOpen(false);
+    setLoggingOut(true);
+    await new Promise((r) => setTimeout(r, 420));
     await logout();
-    navigate("/", { replace: true });
+    navigate("/?logged_out=1", { replace: true });
   }
 
   const navClass = ({ isActive }) =>
@@ -137,7 +145,9 @@ export function ManagementLayout() {
         </header>
 
         <main className="flex-1 p-8">
-          <Outlet />
+          <div key={location.pathname} className="animate-page-enter min-w-0">
+            <Outlet />
+          </div>
         </main>
       </div>
 
