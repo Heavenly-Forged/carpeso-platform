@@ -338,7 +338,7 @@ def manage_update_employee(
     if payload.employment_status is not None:
         emp.employment_status = payload.employment_status
     if payload.leave_balance_days is not None:
-        setattr(emp, "leave_balance_days", payload.leave_balance_days
+        setattr(emp, "leave_balance_days", payload.leave_balance_days)
 
     record_audit_log(
         db,
