@@ -293,7 +293,8 @@ export function MyBookingsPage() {
 
                     <div className="mt-5 pt-3.5 border-t border-white/10 flex flex-wrap gap-2">
                       {!["cancelled", "completed"].includes(r.status) && (
-                        {(() => {
+                        <>
+                          {(() => {
                         const latestPay = getLatestPayment("reservation", r.id);
                         if (!latestPay) return null;
                         const statusText = String(latestPay.status || "pending").replace("_", " ");
@@ -317,6 +318,7 @@ export function MyBookingsPage() {
                         >
                           <Upload className="w-3.5 h-3.5" /> Submit Payment Proof
                         </button>
+                        </>
                       )}
                       {r.status === "pending" && (
                         <button
