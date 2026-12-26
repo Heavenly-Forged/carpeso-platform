@@ -49,6 +49,15 @@ def get_or_create_employee(db: Session, user: User) -> Employee:
     return emp
 
 
+def _department_name(emp):
+    dept = getattr(emp, "department", None)
+    if dept is None:
+        return getattr(emp, "department_name", None)
+    if isinstance(dept, str):
+        return dept
+    return getattr(dept, "name", None) or str(dept)
+
+
 def serialize_employee(emp: Employee) -> EmployeeProfileOut:
     u = emp.user
     return EmployeeProfileOut(
@@ -58,7 +67,7 @@ def serialize_employee(emp: Employee) -> EmployeeProfileOut:
         full_name=u.full_name if u else "Unknown",
         email=u.email if u else "",
         roles=[r.name for r in u.roles] if u else [],
-        department=emp.department,
+        department=_department_name(emp),
         job_title=(getattr(emp, "job_title", None) or getattr(emp, "position", None) or getattr(emp, "title", None) or getattr(getattr(emp, "role", None), "name", None) or getattr(emp, "role", None) or ""),
         hire_date=emp.hire_date,
         employment_status=emp.employment_status,
@@ -74,7 +83,7 @@ def serialize_attendance(log: AttendanceLog) -> AttendanceLogOut:
         employee_id=log.employee_id,
         employee_code=emp.employee_code if emp else "",
         employee_name=u.full_name if u else "Unknown",
-        department=emp.department if emp else "",
+        department=_department_name(emp) if emp else "",
         work_date=log.work_date,
         clock_in=log.clock_in,
         clock_out=log.clock_out,
@@ -93,7 +102,7 @@ def serialize_leave(lv: LeaveRequest) -> LeaveRequestOut:
         employee_id=lv.employee_id,
         employee_code=emp.employee_code if emp else "",
         employee_name=u.full_name if u else "Unknown",
-        department=emp.department if emp else "",
+        department=_department_name(emp) if emp else "",
         leave_type=lv.leave_type,
         start_date=lv.start_date,
         end_date=lv.end_date,
