@@ -348,13 +348,39 @@ export function VehicleDetailPage() {
                 <label className="block uppercase tracking-wider text-[#858585] mb-1.5">
                   Preferred Date & Time *
                 </label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={scheduledAt}
-                  onChange={(e) => setScheduledAt(e.target.value)}
-                  className="w-full bg-[#111111] border border-white/15 px-3 py-2.5 text-white"
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    required
+                    min={new Date().toISOString().split("T")[0]}
+                    value={(scheduledAt || "").split("T")[0] || ""}
+                    onChange={(e) => {
+                      const timePart = (scheduledAt || "").split("T")[1] || "10:00";
+                      setScheduledAt(e.target.value ? `${e.target.value}T${timePart}` : "");
+                    }}
+                    className="w-full bg-[#111111] border border-white/15 px-3 py-2.5 text-white [color-scheme:dark]"
+                  />
+                  <select
+                    required
+                    value={(scheduledAt || "").split("T")[1] || "10:00"}
+                    onChange={(e) => {
+                      const datePart =
+                        (scheduledAt || "").split("T")[0] ||
+                        new Date(Date.now() + 86400000).toISOString().split("T")[0];
+                      setScheduledAt(`${datePart}T${e.target.value}`);
+                    }}
+                    className="w-full bg-[#111111] border border-white/15 px-3 py-2.5 text-white"
+                  >
+                    <option value="09:00">09:00 AM</option>
+                    <option value="10:00">10:00 AM</option>
+                    <option value="11:00">11:00 AM</option>
+                    <option value="13:00">01:00 PM</option>
+                    <option value="14:00">02:00 PM</option>
+                    <option value="15:00">03:00 PM</option>
+                    <option value="16:00">04:00 PM</option>
+                    <option value="17:00">05:00 PM</option>
+                  </select>
+                </div>
               </div>
 
               <div>

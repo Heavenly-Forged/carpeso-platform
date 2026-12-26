@@ -33,7 +33,7 @@ export function CartDrawer() {
     setError("");
     setSubmitting(true);
     try {
-      await apiRequest("/orders/me/part-orders", {
+      await apiRequest("/orders/my/checkout", {
         method: "POST",
         body: JSON.stringify({
           items: items.map((i) => ({ part_id: i.part_id, quantity: i.quantity })),
