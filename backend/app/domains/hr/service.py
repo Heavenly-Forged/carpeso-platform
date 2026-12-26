@@ -62,7 +62,7 @@ def serialize_employee(emp: Employee) -> EmployeeProfileOut:
         job_title=(getattr(emp, "job_title", None) or getattr(emp, "position", None) or getattr(emp, "title", None) or getattr(getattr(emp, "role", None), "name", None) or getattr(emp, "role", None) or ""),
         hire_date=emp.hire_date,
         employment_status=emp.employment_status,
-        leave_balance_days=emp.leave_balance_days,
+        leave_balance_days=getattr(emp, "leave_balance_days", getattr(emp, "remaining_leave_days", getattr(emp, "pto_balance", 0))),
     )
 
 
@@ -214,10 +214,10 @@ def submit_leave_request(
         )
 
     days_count = Decimal(str((payload.end_date - payload.start_date).days + 1))
-    if payload.leave_type != "unpaid" and emp.leave_balance_days < days_count:
+    if payload.leave_type != "unpaid" and getattr(emp, "leave_balance_days", getattr(emp, "remaining_leave_days", getattr(emp, "pto_balance", 0))) < days_count:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Insufficient leave balance ({emp.leave_balance_days} days available)",
+            detail=f"Insufficient leave balance ({getattr(emp, "leave_balance_days", getattr(emp, "remaining_leave_days", getattr(emp, "pto_balance", 0)))} days available)",
         )
 
     lv = LeaveRequest(
@@ -338,7 +338,7 @@ def manage_update_employee(
     if payload.employment_status is not None:
         emp.employment_status = payload.employment_status
     if payload.leave_balance_days is not None:
-        emp.leave_balance_days = payload.leave_balance_days
+        setattr(emp, "leave_balance_days", payload.leave_balance_days
 
     record_audit_log(
         db,
