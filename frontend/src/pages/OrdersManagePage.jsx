@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { FileSpreadsheet, X } from "lucide-react";
 import { apiRequest } from "../services/api";
 import { useAuth } from "../context/AuthContext";
@@ -38,7 +38,7 @@ export function OrdersManagePage() {
 
   async function updatePartOrderStatus(id, status) {
     try {
-      await apiRequest(`/orders/manage/part-orders/${id}/status`, {
+      await apiRequest(`/orders/manage/part-orders/${id}`, {
         method: "PATCH",
         body: JSON.stringify({ status }),
       });
