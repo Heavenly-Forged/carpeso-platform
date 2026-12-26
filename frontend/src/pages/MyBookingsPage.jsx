@@ -111,6 +111,16 @@ export function MyBookingsPage() {
     }
   }
 
+  function getLatestPayment(targetType, targetId) {
+    return payments.find((p) => {
+      if (p.target_type !== targetType) return false;
+      if (targetType === "reservation") {
+        return String(p.reservation_id || p.target_id || "") === String(targetId);
+      }
+      return String(p.part_order_id || p.target_id || "") === String(targetId);
+    });
+  }
+
   function openPaymentModal({ targetType, targetId, targetLabel, defaultAmount }) {
     setPayModal({ targetType, targetId, targetLabel });
     setAmount(defaultAmount ? String(defaultAmount) : "");
@@ -139,6 +149,7 @@ export function MyBookingsPage() {
         }),
       });
       setPayModal(null);
+      await loadAll();
       setBanner({
         type: "success",
         text: "Simulated payment proof submitted. Accounting can verify this record in the portal.",
@@ -282,7 +293,17 @@ export function MyBookingsPage() {
 
                     <div className="mt-5 pt-3.5 border-t border-white/10 flex flex-wrap gap-2">
                       {!["cancelled", "completed"].includes(r.status) && (
-                        <button
+                        {(() => {
+                        const latestPay = getLatestPayment("reservation", r.id);
+                        if (!latestPay) return null;
+                        const statusText = String(latestPay.status || "pending").replace("_", " ");
+                        return (
+                          <div className="mb-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-500/15 border border-amber-400/30 text-[11px] font-semibold text-amber-200 uppercase">
+                            Payment Submitted · {statusText}
+                          </div>
+                        );
+                      })()}
+                      <button
                           type="button"
                           onClick={() =>
                             openPaymentModal({
@@ -353,7 +374,17 @@ export function MyBookingsPage() {
 
                     {!["cancelled", "completed"].includes(o.status) && (
                       <div className="mt-5 pt-3.5 border-t border-white/10">
-                        <button
+                        {(() => {
+                        const latestPay = getLatestPayment("part_order", o.id);
+                        if (!latestPay) return null;
+                        const statusText = String(latestPay.status || "pending").replace("_", " ");
+                        return (
+                          <div className="mb-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-500/15 border border-amber-400/30 text-[11px] font-semibold text-amber-200 uppercase">
+                            Payment Submitted · {statusText}
+                          </div>
+                        );
+                      })()}
+                      <button
                           type="button"
                           onClick={() =>
                             openPaymentModal({
