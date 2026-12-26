@@ -334,7 +334,7 @@ def manage_update_employee(
     if payload.department is not None:
         emp.department = payload.department.strip()
     if payload.job_title is not None:
-        (getattr(emp, "job_title", None) or getattr(emp, "position", None) or getattr(emp, "title", None) or getattr(getattr(emp, "role", None), "name", None) or getattr(emp, "role", None) or "") = payload.job_title.strip()
+        emp.job_title = payload.job_title.strip()
     if payload.employment_status is not None:
         emp.employment_status = payload.employment_status
     if payload.leave_balance_days is not None:
