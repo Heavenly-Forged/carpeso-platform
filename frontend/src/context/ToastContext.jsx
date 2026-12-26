@@ -1,4 +1,4 @@
-﻿import { createContext, useCallback, useContext, useState } from "react";
+import { createContext, useCallback, useContext, useState } from "react";
 import { CheckCircle2, X } from "lucide-react";
 
 const ToastContext = createContext(null);
@@ -20,7 +20,7 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={{ showToast, dismissToast }}>
       {children}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-sm w-[calc(100vw-2.5rem)] bg-[#18181D] border border-white/15 rounded-lg shadow-2xl p-4 text-white animate-toast">
+        <div className="fixed top-3 sm:top-auto sm:bottom-5 right-5 z-[80] max-w-sm w-[calc(100vw-2.5rem)] bg-[#18181D] border border-white/15 rounded-lg shadow-2xl p-4 text-white animate-toast">
           <div className="flex items-start gap-3">
             <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
@@ -45,7 +45,7 @@ export function ToastProvider({ children }) {
                     onClick={dismissToast}
                     className="text-[11px] text-zinc-400 hover:text-white transition cursor-pointer"
                   >
-                    Continue Shopping
+                    Dismiss
                   </button>
                 </div>
               )}
@@ -53,6 +53,7 @@ export function ToastProvider({ children }) {
             <button
               type="button"
               onClick={dismissToast}
+              aria-label="Close message"
               className="text-zinc-500 hover:text-white transition cursor-pointer"
             >
               <X className="w-4 h-4" />

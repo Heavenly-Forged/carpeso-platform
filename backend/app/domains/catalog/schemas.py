@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
@@ -107,7 +107,7 @@ class PartOut(BaseModel):
 
 class PartStockAdjustRequest(BaseModel):
     movement_type: str = Field(..., pattern="^(restock|adjustment|damage)$")
-    quantity_delta: int = Field(..., ne=0)
+    quantity_delta: int
     notes: str | None = None
 
 

@@ -1,10 +1,10 @@
-﻿import uuid
+import uuid
 
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_user, require_permission
+from app.core.dependencies import get_current_user, require_any_permission, require_permission
 from app.domains.sales.schemas import (
     AppointmentCreateRequest,
     AppointmentManageUpdateRequest,
@@ -99,7 +99,9 @@ def get_sales_staff(
 def get_all_reservations(
     status_filter: str | None = Query(default=None, alias="status"),
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("reservations:manage")),
+    _: User = Depends(
+        require_any_permission("reservations:manage", "progress:update_prep", "progress:update_sales")
+    ),
 ):
     return manage_list_reservations(db, status_filter=status_filter)
 

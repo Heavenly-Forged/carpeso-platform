@@ -3,6 +3,10 @@ import { FileSpreadsheet, X } from "lucide-react";
 import { apiRequest } from "../services/api";
 import { useAuth } from "../context/AuthContext";
 import { ProgressTracker } from "../components/ProgressTracker";
+import { StatusBadge } from "../components/StatusBadge";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useRefreshOnFocus } from "../hooks/useRefreshOnFocus";
+import { peso } from "../utils/format";
 import { ReportModal } from "../components/ReportModal";
 
 export function OrdersManagePage() {
@@ -18,15 +22,18 @@ export function OrdersManagePage() {
   const [stageStatus, setStageStatus] = useState("completed");
   const [stageNotes, setStageNotes] = useState("");
 
+  const [cancelTarget, setCancelTarget] = useState(null);
+
   async function loadAll() {
-    setLoading(true);
     try {
       const [ordersData, resData] = await Promise.all([
-        apiRequest("/orders/manage/part-orders").catch(() => []),
-        apiRequest("/sales/manage/reservations").catch(() => []),
+        apiRequest("/orders/manage/part-orders"),
+        apiRequest("/sales/manage/reservations"),
       ]);
       setPartOrders(ordersData);
       setReservations(resData);
+    } catch (err) {
+      setBanner({ type: "error", text: err.message });
     } finally {
       setLoading(false);
     }
@@ -35,6 +42,7 @@ export function OrdersManagePage() {
   useEffect(() => {
     loadAll();
   }, []);
+  useRefreshOnFocus(loadAll);
 
   async function updatePartOrderStatus(id, status) {
     try {
@@ -42,7 +50,7 @@ export function OrdersManagePage() {
         method: "PATCH",
         body: JSON.stringify({ status }),
       });
-      setBanner({ type: "success", text: `Order updated to ${status.replace("_", " ")}.` });
+      setBanner({ type: "success", text: `Order updated to ${status.replaceAll("_", " ")}.` });
       loadAll();
     } catch (err) {
       setBanner({ type: "error", text: err.message });
@@ -112,7 +120,7 @@ export function OrdersManagePage() {
         </div>
       )}
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => setTab("part_orders")}
@@ -141,11 +149,12 @@ export function OrdersManagePage() {
         <div className="py-12 text-center text-xs text-zinc-500">Loading order workflows...</div>
       ) : tab === "part_orders" ? (
         <div className="space-y-4">
+          {partOrders.length === 0 && <p className="py-10 text-center text-xs text-zinc-500">No parts orders yet.</p>}
           {partOrders.map((o) => (
             <div key={o.id} className="bg-white rounded-xl border border-zinc-200 p-5 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <div className="font-mono text-xs font-bold text-[#D71920]">{o.reference_code}</div>
+                  <div className="font-mono text-xs font-bold text-[#D71920]">{o.order_number}</div>
                   <div className="text-sm font-bold mt-0.5">
                     {o.customer_name}{" "}
                     <span className="text-xs font-normal text-zinc-500">({o.customer_email})</span>
@@ -157,9 +166,10 @@ export function OrdersManagePage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2.5 py-1 rounded bg-zinc-100 text-[11px] font-bold uppercase">
-                    {o.status.replace("_", " ")}
-                  </span>
+                  <StatusBadge status={o.status} variant="light" />
+                  {o.status !== "cancelled" && (
+                    <StatusBadge payment status={o.payment_status} variant="light" />
+                  )}
                   {hasPermission("orders:manage") && (
                     <>
                       {o.status === "pending" && (
@@ -174,13 +184,13 @@ export function OrdersManagePage() {
                       {["confirmed", "preparing"].includes(o.status) && (
                         <button
                           type="button"
-                          onClick={() => updatePartOrderStatus(o.id, "ready_for_pickup")}
+                          onClick={() => updatePartOrderStatus(o.id, "ready")}
                           className="px-3 py-1.5 rounded-lg bg-zinc-900 text-white text-[11px] font-semibold cursor-pointer"
                         >
                           Mark Ready
                         </button>
                       )}
-                      {o.status === "ready_for_pickup" && (
+                      {o.status === "ready" && (
                         <button
                           type="button"
                           onClick={() => updatePartOrderStatus(o.id, "completed")}
@@ -192,7 +202,7 @@ export function OrdersManagePage() {
                       {!["completed", "cancelled"].includes(o.status) && (
                         <button
                           type="button"
-                          onClick={() => updatePartOrderStatus(o.id, "cancelled")}
+                          onClick={() => setCancelTarget(o)}
                           className="px-3 py-1.5 rounded-lg bg-[#D71920] text-white text-[11px] font-semibold cursor-pointer"
                         >
                           Cancel
@@ -203,7 +213,23 @@ export function OrdersManagePage() {
                 </div>
               </div>
 
-              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-3 border-t border-zinc-100">
+              <ul className="space-y-1 text-xs text-zinc-700">
+                {o.items.map((i) => (
+                  <li key={i.id} className="flex items-center gap-2.5">
+                    {i.image_url && (
+                      <img src={i.image_url} alt="" className="w-9 h-9 rounded object-cover bg-zinc-100 shrink-0" />
+                    )}
+                    <span className="min-w-0">
+                      {i.quantity} × {i.part_name}{" "}
+                      <span className="font-mono text-zinc-500">{i.part_sku}</span>
+                    </span>
+                    <span className="ml-auto font-mono whitespace-nowrap">{peso(i.subtotal)}</span>
+                  </li>
+                ))}
+                {o.customer_notes && <li className="text-zinc-500">Customer note: {o.customer_notes}</li>}
+              </ul>
+
+              <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-2 pt-3 border-t border-zinc-100">
                 {o.progress_stages.map((s) => (
                   <button
                     type="button"
@@ -213,7 +239,7 @@ export function OrdersManagePage() {
                   >
                     <div className="flex justify-between text-[10px] font-bold uppercase text-zinc-500">
                       <span>Step {s.step_order}</span>
-                      <span className="text-[#D71920]">{s.status.replace("_", " ")}</span>
+                      <span className="text-[#D71920]">{s.status.replaceAll("_", " ")}</span>
                     </div>
                     <div className="text-xs font-semibold text-zinc-900 mt-1">{s.stage_label}</div>
                   </button>
@@ -224,14 +250,22 @@ export function OrdersManagePage() {
         </div>
       ) : (
         <div className="space-y-4">
+          {reservations.length === 0 && <p className="py-10 text-center text-xs text-zinc-500">No reservations yet.</p>}
           {reservations.map((r) => (
             <div key={r.id} className="bg-white rounded-xl border border-zinc-200 p-5 space-y-4">
-              <div className="flex justify-between items-start">
-                <div>
+              <div className="flex items-start gap-4">
+                {r.vehicle_image && (
+                  <img src={r.vehicle_image} alt="" className="w-20 h-14 rounded-lg object-cover bg-zinc-100 shrink-0" />
+                )}
+                <div className="min-w-0">
                   <div className="font-mono text-xs font-bold text-[#D71920]">{r.reference_code}</div>
-                  <div className="text-sm font-bold">{r.vehicle_title}</div>
+                  <div className="text-sm font-bold">{r.vehicle_label}</div>
                   <div className="text-xs text-zinc-500">
-                    Customer: {r.customer_name} · Status: <strong className="uppercase">{r.status}</strong>
+                    Customer: {r.customer_name}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    <StatusBadge status={r.status} variant="light" />
+                    <StatusBadge payment status={r.payment_status} variant="light" />
                   </div>
                 </div>
               </div>
@@ -250,7 +284,7 @@ export function OrdersManagePage() {
                       <span>
                         Step {s.step_order} · {s.owner_department}
                       </span>
-                      <span className="text-[#D71920]">{s.status.replace("_", " ")}</span>
+                      <span className="text-[#D71920]">{s.status.replaceAll("_", " ")}</span>
                     </div>
                     <div className="text-xs font-semibold text-zinc-900 mt-1">{s.stage_label}</div>
                   </button>
@@ -262,8 +296,8 @@ export function OrdersManagePage() {
       )}
 
       {stageModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl w-full max-w-md border border-zinc-200 p-6 text-xs shadow-2xl">
+        <div className="modal-backdrop fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="modal-panel bg-white rounded-xl w-full max-w-md border border-zinc-200 p-6 text-xs shadow-2xl">
             <div className="flex justify-between items-center pb-3 mb-4 border-b border-zinc-200">
               <h3 className="font-display text-sm font-bold">Update Progress Milestone</h3>
               <button type="button" onClick={() => setStageModal(null)} className="cursor-pointer text-zinc-400 hover:text-zinc-700">
@@ -305,6 +339,22 @@ export function OrdersManagePage() {
         </div>
       )}
 
+      <ConfirmDialog
+        open={Boolean(cancelTarget)}
+        variant="light"
+        title="Cancel this order?"
+        message={`${cancelTarget?.order_number} for ${cancelTarget?.customer_name} will be cancelled and its items returned to stock. This cannot be undone.${
+          cancelTarget?.payment_status === "verified" ? " The customer has already paid, so arrange a refund." : ""
+        }`}
+        confirmLabel="Yes, cancel order"
+        cancelLabel="Keep order"
+        onConfirm={() => {
+          updatePartOrderStatus(cancelTarget.id, "cancelled");
+          setCancelTarget(null);
+        }}
+        onCancel={() => setCancelTarget(null)}
+      />
+
       {tab === "part_orders" ? (
         <ReportModal
           open={reportOpen}
@@ -316,7 +366,7 @@ export function OrdersManagePage() {
           filePrefix="carpeso-part-orders"
           dateAccessor={(o) => o.created_at}
           statusAccessor={(o) => o.status}
-          statusOptions={["pending", "confirmed", "preparing", "ready_for_pickup", "completed", "cancelled"]}
+          statusOptions={["pending", "confirmed", "preparing", "ready", "completed", "cancelled"]}
           buildSummary={(items) => {
             const totalRev = items
               .filter((o) => o.status !== "cancelled")
@@ -331,7 +381,7 @@ export function OrdersManagePage() {
             ];
           }}
           columns={[
-            { label: "Order Ref", value: (o) => o.reference_code },
+            { label: "Order Ref", value: (o) => o.order_number },
             { label: "Customer", value: (o) => o.customer_name },
             { label: "Items Count", value: (o) => o.items.reduce((s, i) => s + i.quantity, 0) },
             {
@@ -340,7 +390,7 @@ export function OrdersManagePage() {
               csvValue: (o) => o.total_amount,
             },
             { label: "Fulfillment", value: (o) => o.shipping_address || "Showroom Pickup" },
-            { label: "Status", value: (o) => o.status.replace("_", " ").toUpperCase() },
+            { label: "Status", value: (o) => o.status.replaceAll("_", " ").toUpperCase() },
           ]}
         />
       ) : (
@@ -351,13 +401,13 @@ export function OrdersManagePage() {
           subtitle="Milestone completion status across active vehicle acquisitions."
           rows={reservations}
           filePrefix="carpeso-fulfillment-progress"
-          dateAccessor={(r) => r.created_at || r.preferred_date}
+          dateAccessor={(r) => r.created_at}
           statusAccessor={(r) => r.status}
-          statusOptions={["pending", "confirmed", "completed", "cancelled"]}
+          statusOptions={["pending", "confirmed", "completed", "rejected", "cancelled"]}
           columns={[
             { label: "Reference", value: (r) => r.reference_code },
             { label: "Customer", value: (r) => r.customer_name },
-            { label: "Vehicle", value: (r) => r.vehicle_title },
+            { label: "Vehicle", value: (r) => r.vehicle_label },
             {
               label: "Steps Completed",
               value: (r) =>

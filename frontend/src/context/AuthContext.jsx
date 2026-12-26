@@ -1,74 +1,105 @@
-﻿import { createContext, useContext, useEffect, useState } from "react";
-import { apiRequest, setAccessToken } from "../services/api";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  apiRequest,
+  getAccessToken,
+  refreshSession,
+  setAccessToken,
+  setSessionExpiredHandler,
+} from "../services/api";
 
 const AuthContext = createContext(null);
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function restoreUser() {
+  // A still-valid access token is enough on its own; apiRequest falls back to the
+  // refresh cookie when it has expired.
+  if (getAccessToken()) return apiRequest("/auth/me");
+  return (await refreshSession()).user;
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [connectionFailed, setConnectionFailed] = useState(false);
+  // null | "signing_out" | "signed_out" - drives the full-screen sign-out transition
+  const [signOutPhase, setSignOutPhase] = useState(null);
 
-  useEffect(() => {
-    let active = true;
-    async function restoreSession() {
+  const restoreSession = useCallback(async () => {
+    setLoading(true);
+    setConnectionFailed(false);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
-        const data = await apiRequest("/auth/refresh", { method: "POST" });
-        if (!active) return;
-        setAccessToken(data.access_token);
-        setUser(data.user);
-      } catch {
-        if (!active) return;
-        setAccessToken(null);
-        setUser(null);
-      } finally {
-        if (active) setLoading(false);
+        setUser(await restoreUser());
+        break;
+      } catch (err) {
+        // Only an explicit rejection ends the session; an unreachable server does not.
+        if (!err.isConnectionProblem) {
+          setAccessToken(null);
+          setUser(null);
+          break;
+        }
+        if (attempt === 2) setConnectionFailed(true);
+        else await wait(1200);
       }
     }
-    restoreSession();
-    return () => {
-      active = false;
-    };
+    setLoading(false);
   }, []);
 
-  async function login(email, password) {
-    const data = await apiRequest("/auth/login", {
-      method: "POST",
-      body: JSON.stringify({ email, password }),
-    });
-    setAccessToken(data.access_token);
-    setUser(data.user);
-    return data.user;
-  }
+  useEffect(() => {
+    setSessionExpiredHandler(() => setUser(null));
+    restoreSession();
+    return () => setSessionExpiredHandler(null);
+  }, [restoreSession]);
 
-  async function register(payload) {
-    const data = await apiRequest("/auth/register", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-    setAccessToken(data.access_token);
-    setUser(data.user);
-    return data.user;
-  }
-
-  async function logout() {
-    try {
-      await apiRequest("/auth/logout", { method: "POST" });
-    } finally {
-      setAccessToken(null);
-      setUser(null);
+  const value = useMemo(() => {
+    function startSession(data) {
+      setAccessToken(data.access_token);
+      setConnectionFailed(false);
+      setUser(data.user);
+      return data.user;
     }
-  }
 
-  function hasPermission(code) {
-    if (!user) return false;
-    if (user.roles.includes("Superadmin")) return true;
-    return user.permissions.includes(code);
-  }
+    return {
+      user,
+      loading,
+      connectionFailed,
+      signOutPhase,
+      restoreSession,
+      updateUser: setUser,
 
-  return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, hasPermission }}>
-      {children}
-    </AuthContext.Provider>
-  );
+      async login(email, password) {
+        return startSession(
+          await apiRequest("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) })
+        );
+      },
+
+      async register(payload) {
+        return startSession(
+          await apiRequest("/auth/register", { method: "POST", body: JSON.stringify(payload) })
+        );
+      },
+
+      async logout() {
+        setSignOutPhase("signing_out");
+        await Promise.all([
+          apiRequest("/auth/logout", { method: "POST" }).catch(() => {}),
+          wait(650),
+        ]);
+        setAccessToken(null);
+        setUser(null);
+        setSignOutPhase("signed_out");
+        await wait(1300);
+        setSignOutPhase(null);
+      },
+
+      hasPermission(code) {
+        if (!user) return false;
+        return user.roles.includes("Superadmin") || user.permissions.includes(code);
+      },
+    };
+  }, [user, loading, connectionFailed, signOutPhase, restoreSession]);
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

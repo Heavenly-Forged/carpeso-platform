@@ -1,4 +1,4 @@
-﻿import { Check } from "lucide-react";
+import { Check } from "lucide-react";
 
 export function ProgressTracker({ stages = [], variant = "dark" }) {
   if (!stages || stages.length === 0) return null;
@@ -103,7 +103,7 @@ export function ProgressTracker({ stages = [], variant = "dark" }) {
                       : "bg-white/5 text-zinc-500"
                   }`}
                 >
-                  {s.status.replace("_", " ")}
+                  {s.status.replaceAll("_", " ")}
                 </span>
               </div>
             </div>

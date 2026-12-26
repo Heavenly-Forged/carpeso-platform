@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Check, Plus, Search, ShoppingBag } from "lucide-react";
 import { apiRequest } from "../services/api";
 import { useCart } from "../context/CartContext";
@@ -10,25 +11,26 @@ export function PartsCatalogPage() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
 
+  const [error, setError] = useState("");
+
   useEffect(() => {
-    async function load() {
-      setLoading(true);
-      try {
-        const params = new URLSearchParams();
-        if (category) params.set("category", category);
-        if (search.trim()) params.set("search", search.trim());
-        const query = params.toString() ? `?${params.toString()}` : "";
-        const data = await apiRequest(`/catalog/parts${query}`);
-        setParts(data);
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, [category, search]);
+    apiRequest("/catalog/parts")
+      .then(setParts)
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  // The full list is already loaded, so filtering here is instant and always offers real categories
+  const categories = [...new Set(parts.map((p) => p.category))].sort();
+  const term = search.trim().toLowerCase();
+  const visibleParts = parts.filter(
+    (p) =>
+      (!category || p.category === category) &&
+      (!term || [p.name, p.sku, p.compatible_with].some((v) => v?.toLowerCase().includes(term)))
+  );
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <div className="text-xs font-semibold uppercase tracking-widest text-[#D71920]">
@@ -43,13 +45,13 @@ export function PartsCatalogPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 text-xs">
-          <div className="relative">
+          <div className="relative flex-1 min-w-48">
             <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search part name or SKU..."
-              className="rounded-lg bg-[#16161A] border border-white/10 pl-9 pr-3.5 py-2 text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D71920]"
+              className="w-full rounded-lg bg-[#16161A] border border-white/10 pl-9 pr-3.5 py-2 text-white placeholder:text-zinc-500 focus:outline-none focus:border-[#D71920]"
             />
           </div>
 
@@ -59,11 +61,11 @@ export function PartsCatalogPage() {
             className="rounded-lg bg-[#16161A] border border-white/10 px-3.5 py-2 text-white focus:outline-none focus:border-[#D71920]"
           >
             <option value="">All Categories</option>
-            <option value="Brakes">Brakes</option>
-            <option value="Tires">Tires</option>
-            <option value="Exhaust">Exhaust</option>
-            <option value="Riding Gear">Riding Gear</option>
-            <option value="Maintenance">Maintenance</option>
+            {categories.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
           </select>
 
           {totalCount > 0 && (
@@ -83,13 +85,13 @@ export function PartsCatalogPage() {
         <div className="py-20 text-center text-xs text-zinc-400">
           Loading parts inventory...
         </div>
-      ) : parts.length === 0 ? (
+      ) : visibleParts.length === 0 ? (
         <div className="py-20 text-center rounded-xl bg-[#141418] border border-white/10 text-xs text-zinc-400">
-          No parts match your current filter.
+          {error || "No parts match your current filter."}
         </div>
       ) : (
         <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {parts.map((p) => {
+          {visibleParts.map((p) => {
             const isJustAdded = Boolean(justAddedIds[p.id]);
             const outOfStock = p.stock_quantity <= 0;
 
@@ -99,7 +101,7 @@ export function PartsCatalogPage() {
                 className="rounded-xl bg-[#141418] border border-white/10 hover:border-white/20 transition flex flex-col justify-between overflow-hidden"
               >
                 <div>
-                  <div className="aspect-[4/3] bg-black overflow-hidden relative">
+                  <Link to={`/parts/${p.id}`} className="block aspect-[4/3] bg-black overflow-hidden relative">
                     {p.image_url ? (
                       <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" />
                     ) : (
@@ -110,12 +112,12 @@ export function PartsCatalogPage() {
                     <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded bg-black/80 backdrop-blur-xs text-[10px] font-medium uppercase tracking-wider text-zinc-200">
                       {p.category}
                     </span>
-                  </div>
+                  </Link>
 
                   <div className="p-4">
                     <div className="text-[11px] font-mono text-zinc-500">{p.sku}</div>
                     <h2 className="text-sm font-semibold text-white mt-0.5 leading-snug">
-                      {p.name}
+                      <Link to={`/parts/${p.id}`} className="hover:text-[#ff4b52] transition">{p.name}</Link>
                     </h2>
                     <p className="text-xs text-zinc-400 mt-1.5 line-clamp-2 leading-relaxed">
                       {p.description}

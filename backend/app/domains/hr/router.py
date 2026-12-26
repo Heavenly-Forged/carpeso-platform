@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
@@ -29,7 +29,7 @@ from app.domains.hr.service import (
     serialize_employee,
     submit_leave_request,
 )
-from app.domains.users.models import User
+from app.domains.users.models import Department, User
 
 router = APIRouter(prefix="/hr", tags=["HRIS & Employee Portal"])
 
@@ -111,6 +111,14 @@ def get_all_employees(
     _: User = Depends(require_permission("hr:manage")),
 ):
     return manage_list_employees(db)
+
+
+@router.get("/manage/departments", response_model=list[str])
+def get_department_names(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_permission("hr:manage")),
+):
+    return [name for (name,) in db.query(Department.name).order_by(Department.name.asc()).all()]
 
 
 @router.patch("/manage/employees/{employee_id}", response_model=EmployeeProfileOut)

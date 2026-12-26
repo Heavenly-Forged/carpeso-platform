@@ -1,26 +1,55 @@
-﻿import uuid
-from datetime import datetime
+import uuid
+from datetime import date, datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
-class PaymentSubmitRequest(BaseModel):
+class PaymentDetailsRequest(BaseModel):
+    reference_number: str = Field(..., min_length=3, max_length=80)
+    amount: Decimal = Field(..., gt=0, max_digits=12, decimal_places=2)
+    payment_method: str = Field(default="bank_transfer", pattern="^(bank_transfer|gcash|cash|financing)$")
+    proof_url: str | None = Field(default=None, max_length=2000)
+    proof_file_id: uuid.UUID | None = None
+    payment_date: date | None = None
+    notes: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("proof_url")
+    @classmethod
+    def _require_web_link(cls, value: str | None) -> str | None:
+        value = (value or "").strip() or None
+        # Staff open this link, so only real web addresses are accepted.
+        if value and not value.lower().startswith(("https://", "http://")):
+            raise ValueError("Receipt link must start with http:// or https://")
+        return value
+
+    @field_validator("reference_number")
+    @classmethod
+    def _strip_reference(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("Reference number must be at least 3 characters")
+        return value
+
+
+class PaymentSubmitRequest(PaymentDetailsRequest):
     target_type: str = Field(..., pattern="^(reservation|part_order)$")
     reservation_id: uuid.UUID | None = None
     part_order_id: uuid.UUID | None = None
-    reference_number: str = Field(..., min_length=3, max_length=80)
-    amount: Decimal = Field(..., gt=0)
-    payment_method: str = Field(default="bank_transfer", pattern="^(bank_transfer|gcash|cash|financing)$")
-    proof_url: str | None = None
-    payment_date: str | None = None
-    notes: str | None = None
-    rejection_reason: str | None = None
+
+
+class ProofFileOut(BaseModel):
+    id: uuid.UUID
+    filename: str
+    content_type: str
+    size_bytes: int
 
 
 class PaymentReviewRequest(BaseModel):
     status: str = Field(..., pattern="^(verified|rejected)$")
-    review_notes: str | None = None
+    review_notes: str | None = Field(default=None, max_length=1000)
+    # The version the reviewer was looking at; customers can edit pending proofs.
+    expected_updated_at: datetime | None = None
 
 
 class PaymentSubmissionOut(BaseModel):
@@ -30,18 +59,25 @@ class PaymentSubmissionOut(BaseModel):
     reservation_id: uuid.UUID | None
     part_order_id: uuid.UUID | None
     target_code: str
+    target_label: str
+    target_status: str | None
+    expected_amount: Decimal | None
     customer_id: uuid.UUID
     customer_name: str
     customer_email: str
+    customer_phone: str | None
     amount: Decimal
     payment_method: str
+    payment_date: date | None
     proof_url: str | None
+    proof_file: ProofFileOut | None
     notes: str | None
     status: str
     review_notes: str | None
     verifier_name: str | None
     verified_at: datetime | None
     created_at: datetime
+    updated_at: datetime
 
 
 class InvoiceOut(BaseModel):

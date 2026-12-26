@@ -1,38 +1,36 @@
-import { useState } from "react";
-import { useEffect } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Briefcase,
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import {
+  Briefcase,
   CalendarCheck,
   ClipboardCheck,
   DollarSign,
   ExternalLink,
   LayoutDashboard,
   LogOut,
+  Menu,
   Package,
   Shield,
-  Users, Menu, X } from "lucide-react";
+  Users,
+  X,
+} from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { BrandLogo } from "../components/BrandLogo";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 
 export function ManagementLayout() {
   const { user, logout, hasPermission } = useAuth();
-  const navigate = useNavigate();
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
   const location = useLocation();
 
   useEffect(() => {
     setMobileNavOpen(false);
   }, [location.pathname]);
 
-  async function handleConfirmLogout() {
+  function handleConfirmLogout() {
     setConfirmLogoutOpen(false);
-    setLoggingOut(true);
-    await new Promise((r) => setTimeout(r, 420));
-    await logout();
-    navigate("/?logged_out=1", { replace: true });
+    logout();
   }
 
   const navClass = ({ isActive }) =>
@@ -44,11 +42,33 @@ export function ManagementLayout() {
 
   return (
     <div className="min-h-screen flex bg-[#F4F4F6] text-[#111113]">
-      <aside className="w-64 bg-[#111114] text-white flex flex-col border-r border-white/10 shrink-0">
-        <div className="h-16 px-5 flex items-center border-b border-white/10">
+      {mobileNavOpen && (
+        <button
+          type="button"
+          aria-label="Close navigation menu"
+          onClick={() => setMobileNavOpen(false)}
+          className="fixed inset-0 z-40 bg-black/60 lg:hidden animate-fade-in"
+        />
+      )}
+
+      {/* Slide-in drawer below 1024px, fixed sidebar above it */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-64 max-w-[84vw] overflow-y-auto bg-[#111114] text-white flex flex-col border-r border-white/10 shrink-0 transition-[translate,visibility] duration-300 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:visible ${
+          mobileNavOpen ? "translate-x-0" : "-translate-x-full invisible"
+        }`}
+      >
+        <div className="h-16 px-5 flex items-center justify-between border-b border-white/10 shrink-0">
           <Link to="/manage">
-            <BrandLogo variant="dark" size="sm" showTagline />
+            <BrandLogo variant="dark" size="sm" showSubtext />
           </Link>
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="Close navigation menu"
+            className="lg:hidden p-2 -mr-2 rounded-lg text-zinc-400 hover:text-white cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
         <nav className="flex-1 p-3.5 space-y-1">
@@ -78,9 +98,7 @@ export function ManagementLayout() {
             </NavLink>
           )}
 
-          {(hasPermission("payments:verify") ||
-            hasPermission("invoices:manage") ||
-            hasPermission("ledger:view")) && (
+          {(hasPermission("payments:verify") || hasPermission("accounting:manage")) && (
             <NavLink to="/manage/accounting" className={navClass}>
               <DollarSign className="w-4 h-4 text-[#D71920]" />
               Accounting & Ledger
@@ -135,16 +153,27 @@ export function ManagementLayout() {
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-white border-b border-zinc-200 px-8 flex items-center justify-between">
-          <h1 className="font-display text-sm font-bold tracking-tight text-zinc-900">
-            Management Portal
-          </h1>
-          <span className="text-xs px-3 py-1 rounded-md bg-zinc-100 text-zinc-700 font-mono border border-zinc-200">
+        <header className="sticky top-0 z-30 h-16 bg-white border-b border-zinc-200 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-label="Open navigation menu"
+              aria-expanded={mobileNavOpen}
+              className="lg:hidden p-2 -ml-2 rounded-lg text-zinc-700 hover:bg-zinc-100 cursor-pointer"
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+            <h1 className="font-display text-sm font-bold tracking-tight text-zinc-900 whitespace-nowrap">
+              Management Portal
+            </h1>
+          </div>
+          <span className="hidden sm:block truncate text-xs px-3 py-1 rounded-md bg-zinc-100 text-zinc-700 font-mono border border-zinc-200">
             {user?.email}
           </span>
         </header>
 
-        <main className="flex-1 p-8">
+        <main className="flex-1 p-4 sm:p-6 lg:p-8">
           <div key={location.pathname} className="animate-page-enter min-w-0">
             <Outlet />
           </div>

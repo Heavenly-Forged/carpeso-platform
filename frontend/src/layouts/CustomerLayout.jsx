@@ -1,5 +1,5 @@
-﻿import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import {
   CalendarCheck,
   Car,
@@ -24,18 +24,14 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 export function CustomerLayout() {
   const { user, logout } = useAuth();
   const { totalCount, setDrawerOpen } = useCart();
-  const navigate = useNavigate();
   const location = useLocation();
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
-  const [sessionEndedBanner, setSessionEndedBanner] = useState(false);
-  if (user && sessionEndedBanner) setSessionEndedBanner(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Close mobile drawer automatically on route or hash change
   useEffect(() => {
     setMobileMenuOpen(false);
-  }, [location.pathname, location.hash]);
+  }, [location.pathname, location.search]);
 
   // Prevent background scroll while mobile menu is open
   useEffect(() => {
@@ -49,11 +45,10 @@ export function CustomerLayout() {
     };
   }, [mobileMenuOpen]);
 
-  async function handleConfirmLogout() {
+  function handleConfirmLogout() {
     setConfirmLogoutOpen(false);
     setMobileMenuOpen(false);
-    await logout();
-    navigate("/", { replace: true });
+    logout();
   }
 
   const navClass = ({ isActive }) =>
@@ -86,7 +81,7 @@ export function CustomerLayout() {
           </div>
 
           {/* Center: Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-8 text-xs font-medium tracking-wide">
+          <nav className="hidden md:flex items-center gap-5 lg:gap-8 text-xs font-medium tracking-wide">
             <NavLink to="/" end className={navClass}>Showroom</NavLink>
             <NavLink to="/vehicles" className={navClass}>Vehicles</NavLink>
             <NavLink to="/parts" className={navClass}>Parts & Gear</NavLink>
@@ -130,10 +125,23 @@ export function CustomerLayout() {
                     Operations
                   </Link>
                 )}
-                <div className="hidden md:flex items-center gap-2 text-xs text-zinc-400 bg-[#16161A] px-3 py-1.5 rounded-lg border border-white/10">
-                  <User className="w-3.5 h-3.5 text-[#D71920]" />
-                  <span className="text-zinc-200 font-medium">{user.full_name}</span>
-                </div>
+                {user.user_type === "customer" ? (
+                  <Link
+                    to="/my-bookings?tab=profile"
+                    title="View and edit your profile"
+                    className="hidden md:flex items-center gap-2 text-xs bg-[#16161A] px-3 py-1.5 rounded-lg border border-white/10 hover:border-white/25 transition"
+                  >
+                    <User className="w-3.5 h-3.5 text-[#D71920] shrink-0" />
+                    <span className="text-zinc-200 font-medium truncate max-w-24 lg:max-w-40">
+                      {user.full_name}
+                    </span>
+                  </Link>
+                ) : (
+                  <div className="hidden lg:flex items-center gap-2 text-xs bg-[#16161A] px-3 py-1.5 rounded-lg border border-white/10">
+                    <User className="w-3.5 h-3.5 text-[#D71920] shrink-0" />
+                    <span className="text-zinc-200 font-medium truncate max-w-40">{user.full_name}</span>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => setConfirmLogoutOpen(true)}
@@ -167,12 +175,12 @@ export function CustomerLayout() {
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-50 md:hidden bg-black/80 backdrop-blur-xs flex"
+          className="fixed inset-0 z-50 md:hidden bg-black/80 backdrop-blur-xs flex animate-fade-in"
           role="dialog"
           aria-modal="true"
           aria-label="Mobile Navigation"
         >
-          <div className="w-[84vw] max-w-xs bg-[#121216] border-r border-white/10 h-full flex flex-col justify-between overflow-y-auto">
+          <div className="w-[84vw] max-w-xs animate-slide-left bg-[#121216] border-r border-white/10 h-full flex flex-col justify-between overflow-y-auto">
             <div>
               {/* Drawer Header */}
               <div className="h-16 px-4 border-b border-white/10 flex items-center justify-between">
@@ -252,7 +260,7 @@ export function CustomerLayout() {
                     Account & Garage Overview
                   </Link>
                   <Link
-                    to="/my-bookings#profile"
+                    to="/my-bookings?tab=profile"
                     onClick={() => setMobileMenuOpen(false)}
                     className={mobileLinkClass}
                   >
@@ -260,7 +268,7 @@ export function CustomerLayout() {
                     Profile & Account Details
                   </Link>
                   <Link
-                    to="/my-bookings#reservations"
+                    to="/my-bookings?tab=garage"
                     onClick={() => setMobileMenuOpen(false)}
                     className={mobileLinkClass}
                   >
@@ -268,7 +276,7 @@ export function CustomerLayout() {
                     Vehicle Reservations & Tracking
                   </Link>
                   <Link
-                    to="/my-bookings#orders"
+                    to="/my-bookings?tab=orders"
                     onClick={() => setMobileMenuOpen(false)}
                     className={mobileLinkClass}
                   >
@@ -276,7 +284,7 @@ export function CustomerLayout() {
                     Parts & Gear Orders
                   </Link>
                   <Link
-                    to="/my-bookings#appointments"
+                    to="/my-bookings?tab=appointments"
                     onClick={() => setMobileMenuOpen(false)}
                     className={mobileLinkClass}
                   >
@@ -284,7 +292,7 @@ export function CustomerLayout() {
                     Showroom Appointments
                   </Link>
                   <Link
-                    to="/my-bookings#invoices"
+                    to="/my-bookings?tab=payments"
                     onClick={() => setMobileMenuOpen(false)}
                     className={mobileLinkClass}
                   >
@@ -356,25 +364,6 @@ export function CustomerLayout() {
         </div>
       )}
 
-            {loggingOut && (
-        <div className="fixed inset-0 z-[100] bg-[#0B0B0D]/95 backdrop-blur-md text-white flex flex-col items-center justify-center gap-3 animate-fade-in">
-          <div className="w-9 h-9 rounded-full border-2 border-[#D71920] border-t-transparent animate-spin" />
-          <div className="font-display text-base font-bold tracking-wide">Signing Out</div>
-          <p className="text-xs text-zinc-400">Your session has ended. Returning to public showroom...</p>
-        </div>
-      )}
-      {sessionEndedBanner && !user && (
-        <div className="bg-zinc-900 border-b border-white/10 text-zinc-200 text-xs px-4 py-2.5 flex items-center justify-between gap-3 animate-fade-in">
-          <span>Your session has ended. You are now viewing the public CARPESO showroom.</span>
-          <button
-            type="button"
-            onClick={() => setSessionEndedBanner(false)}
-            className="text-zinc-400 hover:text-white underline cursor-pointer"
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
       <CartDrawer />
 
       <ConfirmDialog

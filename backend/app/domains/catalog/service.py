@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, joinedload
@@ -16,6 +16,7 @@ from app.domains.catalog.schemas import (
     VehicleOut,
     VehicleUpdateRequest,
 )
+from app.domains.sales.models import Reservation
 from app.domains.users.models import User
 
 
@@ -186,6 +187,19 @@ def update_vehicle(
 
     before = {"status": vehicle.status, "price": str(vehicle.price), "is_featured": vehicle.is_featured}
     update_data = payload.model_dump(exclude_unset=True, exclude={"images"})
+    new_status = update_data.get("status")
+    if new_status and new_status != vehicle.status:
+        active = (
+            db.query(Reservation)
+            .filter(Reservation.vehicle_id == vehicle.id, Reservation.status.in_(["pending", "confirmed"]))
+            .first()
+        )
+        if active and new_status != "reserved":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"This unit is held by reservation {active.reference_code}. "
+                "Release or cancel that reservation in Sales first.",
+            )
     for field, val in update_data.items():
         setattr(vehicle, field, val)
 
@@ -235,6 +249,14 @@ def list_parts(
         )
     parts = query.order_by(Part.created_at.desc()).all()
     return [serialize_part(p) for p in parts]
+
+
+def get_part_by_id(db: Session, part_id: uuid.UUID) -> PartOut:
+    # Discontinued parts stay viewable so customers can revisit what they ordered
+    part = db.query(Part).filter(Part.id == part_id).first()
+    if not part:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Part not found")
+    return serialize_part(part)
 
 
 def create_part(
@@ -327,7 +349,10 @@ def adjust_part_stock(
     actor: User,
     ip_address: str | None = None,
 ) -> PartOut:
-    part = db.query(Part).filter(Part.id == part_id).first()
+    if payload.quantity_delta == 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Quantity change cannot be zero")
+
+    part = db.query(Part).filter(Part.id == part_id).with_for_update().first()
     if not part:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Part not found")
 

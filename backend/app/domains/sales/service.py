@@ -1,4 +1,4 @@
-﻿import secrets
+import secrets
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -6,8 +6,11 @@ from decimal import Decimal
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
+from app.domains.accounting.summary import PaymentSummary, payment_summaries, payment_summary
 from app.domains.audit.service import record_audit_log
 from app.domains.catalog.models import InventoryMovement, Vehicle
+from app.domains.orders.models import PurchaseProgressStage
+from app.domains.orders.service import ensure_reservation_stages, serialize_stage
 from app.domains.sales.models import Appointment, Reservation
 from app.domains.sales.schemas import (
     AppointmentCreateRequest,
@@ -41,13 +44,27 @@ def _get_or_create_customer(db: Session, user: User) -> Customer:
     return customer
 
 
-def serialize_reservation(r: Reservation) -> ReservationOut:
+def _primary_image(vehicle: Vehicle | None) -> str | None:
+    if not vehicle or not vehicle.images:
+        return None
+    return min(vehicle.images, key=lambda i: (not i.is_primary, i.sort_order)).image_url
+
+
+def _serialize_reservations(db: Session, rows: list[Reservation]) -> list[ReservationOut]:
+    ids = [r.id for r in rows]
+    stages = ensure_reservation_stages(db, ids)
+    payments = payment_summaries(db, "reservation", ids)
+    result = [serialize_reservation(r, stages[r.id], payments[r.id]) for r in rows]
+    db.commit()  # keeps any progress stages that were just added
+    return result
+
+
+def serialize_reservation(
+    r: Reservation, stages: list[PurchaseProgressStage], payment: PaymentSummary
+) -> ReservationOut:
     cust_user = r.customer.user if r.customer else None
     veh = r.vehicle
-    primary_img = None
-    if veh and veh.images:
-        sorted_imgs = sorted(veh.images, key=lambda i: (not i.is_primary, i.sort_order))
-        primary_img = sorted_imgs[0].image_url
+    price = veh.price if veh else Decimal("0.00")
 
     return ReservationOut(
         id=r.id,
@@ -59,10 +76,16 @@ def serialize_reservation(r: Reservation) -> ReservationOut:
         vehicle_id=r.vehicle_id,
         vehicle_sku=veh.sku if veh else "",
         vehicle_label=f"{veh.year} {veh.brand} {veh.model}" if veh else "Vehicle",
-        vehicle_price=veh.price if veh else Decimal("0.00"),
-        vehicle_image=primary_img,
+        vehicle_price=price,
+        vehicle_image=_primary_image(veh),
+        vehicle_category=veh.category if veh else None,
+        vehicle_condition=veh.condition if veh else None,
+        vehicle_specs=(veh.specs or {}) if veh else {},
         status=r.status,
         reservation_fee=r.reservation_fee,
+        payment_status=payment.status,
+        amount_due=payment.amount_due(price),
+        progress_stages=[serialize_stage(s) for s in stages],
         preferred_payment_method=r.preferred_payment_method,
         customer_notes=r.customer_notes,
         sales_notes=r.sales_notes,
@@ -85,6 +108,7 @@ def serialize_appointment(a: Appointment) -> AppointmentOut:
         vehicle_id=a.vehicle_id,
         vehicle_sku=veh.sku if veh else "",
         vehicle_label=f"{veh.year} {veh.brand} {veh.model}" if veh else "Vehicle",
+        vehicle_image=_primary_image(veh),
         appointment_type=a.appointment_type,
         scheduled_at=a.scheduled_at,
         status=a.status,
@@ -96,7 +120,9 @@ def serialize_appointment(a: Appointment) -> AppointmentOut:
     )
 
 
-def _load_reservation(db: Session, res_id: uuid.UUID) -> Reservation:
+def _load_reservation(db: Session, res_id: uuid.UUID, *, lock: bool = False) -> Reservation:
+    if lock:
+        db.query(Reservation.id).filter(Reservation.id == res_id).with_for_update().first()
     r = (
         db.query(Reservation)
         .options(
@@ -117,7 +143,7 @@ def _load_appointment(db: Session, apt_id: uuid.UUID) -> Appointment:
         db.query(Appointment)
         .options(
             joinedload(Appointment.customer).joinedload(Customer.user),
-            joinedload(Appointment.vehicle),
+            joinedload(Appointment.vehicle).joinedload(Vehicle.images),
             joinedload(Appointment.assignee),
         )
         .filter(Appointment.id == apt_id)
@@ -135,7 +161,8 @@ def create_customer_reservation(
     ip_address: str | None = None,
 ) -> ReservationOut:
     customer = _get_or_create_customer(db, user)
-    vehicle = db.query(Vehicle).filter(Vehicle.id == payload.vehicle_id).first()
+    # Row lock: two customers reserving at the same moment must not both succeed
+    vehicle = db.query(Vehicle).filter(Vehicle.id == payload.vehicle_id).with_for_update().first()
     if not vehicle:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle not found")
 
@@ -174,7 +201,7 @@ def create_customer_reservation(
         ip_address=ip_address,
     )
     db.commit()
-    return serialize_reservation(_load_reservation(db, reservation.id))
+    return _serialize_reservations(db, [_load_reservation(db, reservation.id)])[0]
 
 
 def create_customer_appointment(
@@ -191,12 +218,20 @@ def create_customer_appointment(
     if vehicle.status == "sold":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Vehicle has already been sold")
 
+    scheduled_at = payload.scheduled_at
+    if scheduled_at.tzinfo is None:
+        scheduled_at = scheduled_at.replace(tzinfo=timezone.utc)
+    if scheduled_at <= datetime.now(timezone.utc):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Please choose an appointment time in the future"
+        )
+
     appointment = Appointment(
         reference_code=_gen_ref("APT"),
         customer_id=customer.id,
         vehicle_id=vehicle.id,
         appointment_type=payload.appointment_type,
-        scheduled_at=payload.scheduled_at,
+        scheduled_at=scheduled_at,
         status="pending",
         customer_notes=payload.customer_notes,
     )
@@ -238,7 +273,7 @@ def list_customer_bookings(db: Session, user: User) -> dict:
         db.query(Appointment)
         .options(
             joinedload(Appointment.customer).joinedload(Customer.user),
-            joinedload(Appointment.vehicle),
+            joinedload(Appointment.vehicle).joinedload(Vehicle.images),
             joinedload(Appointment.assignee),
         )
         .filter(Appointment.customer_id == customer.id)
@@ -246,7 +281,7 @@ def list_customer_bookings(db: Session, user: User) -> dict:
         .all()
     )
     return {
-        "reservations": [serialize_reservation(r) for r in reservations],
+        "reservations": _serialize_reservations(db, reservations),
         "appointments": [serialize_appointment(a) for a in appointments],
     }
 
@@ -258,11 +293,16 @@ def cancel_customer_reservation(
     ip_address: str | None = None,
 ) -> ReservationOut:
     customer = _get_or_create_customer(db, user)
-    r = _load_reservation(db, res_id)
+    r = _load_reservation(db, res_id, lock=True)
     if r.customer_id != customer.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your reservation")
     if r.status not in {"pending", "confirmed"}:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot cancel this reservation")
+    if payment_summary(db, "reservation", r.id).status == "verified":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="This reservation is already paid. Please contact CARPESO to cancel it and arrange a refund.",
+        )
 
     prev = r.status
     r.status = "cancelled"
@@ -280,7 +320,7 @@ def cancel_customer_reservation(
         ip_address=ip_address,
     )
     db.commit()
-    return serialize_reservation(_load_reservation(db, r.id))
+    return _serialize_reservations(db, [_load_reservation(db, r.id)])[0]
 
 
 def cancel_customer_appointment(
@@ -322,7 +362,7 @@ def manage_list_reservations(db: Session, status_filter: str | None = None) -> l
     if status_filter:
         query = query.filter(Reservation.status == status_filter)
     rows = query.order_by(Reservation.created_at.desc()).all()
-    return [serialize_reservation(r) for r in rows]
+    return _serialize_reservations(db, rows)
 
 
 def manage_update_reservation(
@@ -332,7 +372,7 @@ def manage_update_reservation(
     actor: User,
     ip_address: str | None = None,
 ) -> ReservationOut:
-    r = _load_reservation(db, res_id)
+    r = _load_reservation(db, res_id, lock=True)
     before = {"status": r.status, "assigned_to": str(r.assigned_to) if r.assigned_to else None}
 
     if payload.sales_notes is not None:
@@ -341,7 +381,18 @@ def manage_update_reservation(
         r.assigned_to = payload.assigned_to
 
     if payload.status and payload.status != r.status:
+        # The unit was released or handed over; it may belong to someone else by now
+        if r.status in {"rejected", "cancelled", "completed"}:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"This reservation is already {r.status} and cannot be changed",
+            )
         r.status = payload.status
+        if payload.status == "completed":
+            for stage in ensure_reservation_stages(db, [r.id])[r.id]:
+                if stage.stage_key == "unit_released":
+                    stage.status = "completed"
+                    stage.updated_by = actor.id
         if r.vehicle:
             if payload.status in {"pending", "confirmed"}:
                 r.vehicle.status = "reserved"
@@ -373,13 +424,13 @@ def manage_update_reservation(
         ip_address=ip_address,
     )
     db.commit()
-    return serialize_reservation(_load_reservation(db, r.id))
+    return _serialize_reservations(db, [_load_reservation(db, r.id)])[0]
 
 
 def manage_list_appointments(db: Session, status_filter: str | None = None) -> list[AppointmentOut]:
     query = db.query(Appointment).options(
         joinedload(Appointment.customer).joinedload(Customer.user),
-        joinedload(Appointment.vehicle),
+        joinedload(Appointment.vehicle).joinedload(Vehicle.images),
         joinedload(Appointment.assignee),
     )
     if status_filter:

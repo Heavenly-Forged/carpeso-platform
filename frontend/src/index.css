@@ -1,4 +1,4 @@
-﻿@import "tailwindcss";
+@import "tailwindcss";
 
 @layer base {
   :root {
@@ -45,7 +45,21 @@
   #carpeso-printable-report * {
     visibility: visible;
   }
+  /* Let long reports run over several pages instead of being cut off by the dialog */
+  #root {
+    display: none;
+  }
+  .report-shell,
+  .report-shell > div {
+    position: static !important;
+    display: block !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    border: 0 !important;
+  }
   #carpeso-printable-report {
+    overflow: visible !important;
     position: absolute;
     left: 0;
     top: 0;
@@ -57,15 +71,33 @@
 
 
 /* CARPESO MOTION & RESPONSIVE SYSTEM */
+/* Entrances end on "transform: none": any leftover transform on a page wrapper would make
+   fixed-position dialogs inside it position against the page instead of the screen. */
 @keyframes carpesoPageEnter {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
+}
+
+@keyframes carpesoSheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes carpesoProgress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
 }
 
 @keyframes carpesoFadeIn {
@@ -80,22 +112,22 @@
   }
   to {
     opacity: 1;
-    transform: scale(1) translateY(0);
+    transform: none;
   }
 }
 
 @keyframes carpesoSlideLeft {
   from { transform: translateX(-100%); }
-  to { transform: translateX(0); }
+  to { transform: none; }
 }
 
 @keyframes carpesoSlideRight {
   from { transform: translateX(100%); }
-  to { transform: translateX(0); }
+  to { transform: none; }
 }
 
 .animate-page-enter {
-  animation: carpesoPageEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: carpesoPageEnter 0.38s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-fade-in {
@@ -114,7 +146,107 @@
   animation: carpesoSlideRight 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Ensure Management Portal tables never blow out mobile/tablet viewports */
-.manage-shell table {
-  min-width: 640px;
+.animate-sheet-in {
+  animation: carpesoSheetIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.is-leaving .animate-page-enter {
+  opacity: 0;
+  transition: opacity 0.12s ease-out;
+}
+
+.route-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 2px;
+  z-index: 70;
+  background: #d71920;
+  transform-origin: left;
+  animation: carpesoProgress 0.2s ease-out both;
+}
+
+/* Older dialogs written inline in the management pages */
+.modal-backdrop {
+  animation: carpesoFadeIn 0.18s ease-out backwards;
+}
+.modal-panel {
+  max-height: 92dvh;
+  overflow-y: auto;
+  animation: carpesoSheetIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@media (max-width: 767px) {
+  /* iOS zooms the page when a focused field is smaller than 16px */
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Set by ResponsiveTable when the columns do not fit */
+.responsive-table td.font-mono {
+  white-space: nowrap;
+}
+.responsive-table[data-cards] thead {
+  display: none;
+}
+.responsive-table[data-cards],
+.responsive-table[data-cards] tbody,
+.responsive-table[data-cards] tr {
+  display: block;
+  width: 100%;
+}
+.responsive-table[data-cards] tr {
+  padding: 0.75rem 1rem;
+}
+@media (min-width: 640px) {
+  .responsive-table[data-cards] tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2.5rem;
+  }
+  .responsive-table[data-cards] td[colspan] {
+    grid-column: 1 / -1;
+  }
+}
+.responsive-table[data-cards] td {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: end;
+  column-gap: 1rem;
+  padding: 0.375rem 0;
+  max-width: none;
+  text-align: right;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.responsive-table[data-cards] td[data-label]:not([data-label=""])::before {
+  content: attr(data-label);
+  /* The label sits left; everything in the cell stacks on the right */
+  grid-column: 1;
+  grid-row: 1 / span 6;
+  justify-self: start;
+  text-align: left;
+  font: 600 11px/1.5 var(--font-sans);
+  color: #71717a;
+}
+.responsive-table[data-cards] td > * {
+  grid-column: 2;
+}
+.responsive-table[data-cards] td:empty {
+  display: none;
+}
+.responsive-table[data-cards] td[colspan] {
+  display: block;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -1,12 +1,13 @@
-﻿import uuid
-from datetime import datetime, timezone
+import uuid
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from sqlalchemy import DateTime, ForeignKey, Numeric, String, Text
+from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
+from app.domains.files.models import StoredFile  # noqa: F401 - registers the related table
 
 
 class PaymentSubmission(Base):
@@ -27,6 +28,10 @@ class PaymentSubmission(Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
     payment_method: Mapped[str] = mapped_column(String(30), default="bank_transfer", nullable=False)
     proof_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    proof_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("stored_files.id", ondelete="SET NULL"), nullable=True
+    )
+    payment_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
         String(30), index=True, default="pending", nullable=False
@@ -39,10 +44,18 @@ class PaymentSubmission(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), index=True, nullable=False
     )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        server_default=func.now(),
+        nullable=False,
+    )
 
     customer = relationship("Customer")
     reservation = relationship("Reservation")
     part_order = relationship("PartOrder")
+    proof_file = relationship("StoredFile")
     verifier = relationship("User", foreign_keys=[verified_by])
 
 

@@ -1,7 +1,8 @@
-﻿import uuid
+import uuid
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
-from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, String, Table, Text
+from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Numeric, String, Table, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -120,6 +121,9 @@ class Employee(Base):
     position: Mapped[str] = mapped_column(String(100), nullable=False)
     employment_status: Mapped[str] = mapped_column(String(30), default="active", nullable=False)
     hire_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    leave_balance_days: Mapped[Decimal] = mapped_column(
+        Numeric(5, 1), default=Decimal("15.0"), server_default="15.0", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )

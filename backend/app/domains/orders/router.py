@@ -1,10 +1,10 @@
-﻿import uuid
+import uuid
 
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_user, require_permission
+from app.core.dependencies import get_current_user, require_any_permission, require_employee, require_permission
 from app.domains.orders.schemas import (
     PartCheckoutRequest,
     PartOrderOut,
@@ -13,6 +13,7 @@ from app.domains.orders.schemas import (
     ProgressStageUpdateRequest,
 )
 from app.domains.orders.service import (
+    cancel_customer_order,
     checkout_parts_order,
     get_or_init_reservation_progress,
     list_customer_orders,
@@ -46,13 +47,24 @@ def get_my_part_orders(
     return list_customer_orders(db, current_user)
 
 
+@router.post("/my/part-orders/{order_id}/cancel", response_model=PartOrderOut)
+def cancel_my_part_order(
+    order_id: uuid.UUID,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ip = request.client.host if request.client else None
+    return cancel_customer_order(db, order_id, current_user, ip_address=ip)
+
+
 @router.get("/reservations/{reservation_id}/progress", response_model=list[ProgressStageOut])
 def get_reservation_progress(
     reservation_id: uuid.UUID,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ):
-    return get_or_init_reservation_progress(db, reservation_id)
+    return get_or_init_reservation_progress(db, reservation_id, current_user)
 
 
 # --- MANAGEMENT OPERATIONS ENDPOINTS ---
@@ -61,7 +73,9 @@ def get_reservation_progress(
 def get_all_part_orders(
     status_filter: str | None = Query(default=None, alias="status"),
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("orders:manage")),
+    _: User = Depends(
+        require_any_permission("orders:manage", "progress:update_prep", "progress:update_sales")
+    ),
 ):
     return manage_list_part_orders(db, status_filter=status_filter)
 
@@ -84,7 +98,7 @@ def patch_progress_stage(
     payload: ProgressStageUpdateRequest,
     request: Request,
     db: Session = Depends(get_db),
-    actor: User = Depends(get_current_user),
+    actor: User = Depends(require_employee),
 ):
     ip = request.client.host if request.client else None
     return manage_update_progress_stage(db, stage_id, payload, actor=actor, ip_address=ip)

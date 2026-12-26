@@ -1,4 +1,4 @@
-﻿from logging.config import fileConfig
+from logging.config import fileConfig
 
 from alembic import context
 from sqlalchemy import engine_from_config, pool
@@ -8,6 +8,7 @@ from app.core.database import Base
 from app.domains.accounting import models as accounting_models  # noqa: F401
 from app.domains.audit import models as audit_models  # noqa: F401
 from app.domains.catalog import models as catalog_models  # noqa: F401
+from app.domains.files import models as file_models  # noqa: F401
 from app.domains.hr import models as hr_models  # noqa: F401
 from app.domains.orders import models as order_models  # noqa: F401
 from app.domains.sales import models as sales_models  # noqa: F401

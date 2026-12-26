@@ -1,6 +1,6 @@
-﻿import uuid
+import uuid
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -10,12 +10,15 @@ from app.domains.accounting.schemas import (
     InvoiceOut,
     LedgerEntryCreateRequest,
     LedgerEntryOut,
+    PaymentDetailsRequest,
     PaymentReviewRequest,
     PaymentSubmissionOut,
     PaymentSubmitRequest,
+    ProofFileOut,
 )
 from app.domains.accounting.service import (
     get_accounting_summary,
+    get_payment_proof_file,
     list_customer_accounting,
     manage_create_ledger_entry,
     manage_list_invoices,
@@ -23,7 +26,10 @@ from app.domains.accounting.service import (
     manage_list_payments,
     manage_review_payment,
     submit_customer_payment,
+    update_customer_payment,
+    upload_payment_proof,
 )
+from app.domains.files.service import file_response
 from app.domains.users.models import User
 
 router = APIRouter(prefix="/accounting", tags=["Accounting, Payments & Ledger"])
@@ -50,12 +56,42 @@ def post_payment_proof(
     return submit_customer_payment(db, payload, current_user, ip_address=ip)
 
 
+@router.put("/my/payments/{payment_id}", response_model=PaymentSubmissionOut)
+def put_payment_proof(
+    payment_id: uuid.UUID,
+    payload: PaymentDetailsRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    ip = request.client.host if request.client else None
+    return update_customer_payment(db, payment_id, payload, current_user, ip_address=ip)
+
+
+@router.post("/my/payment-proofs", response_model=ProofFileOut, status_code=status.HTTP_201_CREATED)
+def post_payment_proof_file(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return upload_payment_proof(db, file, current_user)
+
+
+@router.get("/payments/{payment_id}/proof")
+def download_payment_proof(
+    payment_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return file_response(get_payment_proof_file(db, payment_id, current_user), public=False)
+
+
 # --- ACCOUNTING MANAGEMENT ENDPOINTS ---
 
 @router.get("/manage/summary", response_model=AccountingSummaryOut)
 def get_summary(
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("ledger:view")),
+    _: User = Depends(require_permission("accounting:manage")),
 ):
     return get_accounting_summary(db)
 
@@ -84,7 +120,7 @@ def review_payment(
 @router.get("/manage/invoices", response_model=list[InvoiceOut])
 def get_invoices(
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("invoices:manage")),
+    _: User = Depends(require_permission("accounting:manage")),
 ):
     return manage_list_invoices(db)
 
@@ -92,7 +128,7 @@ def get_invoices(
 @router.get("/manage/ledger", response_model=list[LedgerEntryOut])
 def get_ledger(
     db: Session = Depends(get_db),
-    _: User = Depends(require_permission("ledger:view")),
+    _: User = Depends(require_permission("accounting:manage")),
 ):
     return manage_list_ledger(db)
 
@@ -102,7 +138,7 @@ def create_ledger_entry(
     payload: LedgerEntryCreateRequest,
     request: Request,
     db: Session = Depends(get_db),
-    actor: User = Depends(require_permission("invoices:manage")),
+    actor: User = Depends(require_permission("accounting:manage")),
 ):
     ip = request.client.host if request.client else None
     return manage_create_ledger_entry(db, payload, actor=actor, ip_address=ip)
@@ -125,7 +161,7 @@ def get_payment_instructions(
             "label": f"Official Bank Transfer ({bank_name})",
             "account_name": bank_acct_name,
             "account_number": bank_acct_num,
-            "instructions": "Transfer the exact amount due and enter the bank transaction reference number in Step 2.",
+            "instructions": "Transfer the exact amount due, then keep the bank transaction reference number and receipt.",
         })
 
     gcash_name = os.getenv("CARPESO_GCASH_NAME", "").strip()
@@ -136,7 +172,7 @@ def get_payment_instructions(
             "label": "Official GCash Merchant / E-Wallet",
             "account_name": gcash_name,
             "account_number": gcash_num,
-            "instructions": "Send exact payment via GCash and record the 13-digit GCash reference number.",
+            "instructions": "Send the exact amount due via GCash, then keep the 13-digit reference number and a screenshot of the receipt.",
         })
 
     policy = os.getenv(
@@ -148,9 +184,10 @@ def get_payment_instructions(
         "configured": len(channels) > 0,
         "channels": channels,
         "payment_policy": policy,
-        "accepted_proof_formats": ["JPG", "PNG", "WEBP", "PDF", "HTTPS Receipt Link"],
+        "accepted_proof_formats": ["JPG", "PNG", "WebP", "PDF", "Receipt link"],
         "unconfigured_notice": (
             "Official online transfer account details have not been published in system settings yet. "
-            "Please verify the official CARPESO recipient account with Showroom Accounting or pay on-site before uploading proof."
+            "Please do not send money to an account you were given elsewhere. Contact Showroom Accounting for the official "
+            "recipient details, or pay on-site, before submitting proof."
         ),
     }

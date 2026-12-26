@@ -1,8 +1,11 @@
-﻿import uuid
+import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 
 from pydantic import BaseModel, Field
+
+from app.domains.orders.schemas import ProgressStageOut
 
 
 class ReservationCreateRequest(BaseModel):
@@ -29,8 +32,14 @@ class ReservationOut(BaseModel):
     vehicle_label: str
     vehicle_price: Decimal
     vehicle_image: str | None
+    vehicle_category: str | None
+    vehicle_condition: str | None
+    vehicle_specs: dict[str, Any]
     status: str
     reservation_fee: Decimal
+    payment_status: str
+    amount_due: Decimal
+    progress_stages: list[ProgressStageOut]
     preferred_payment_method: str
     customer_notes: str | None
     sales_notes: str | None
@@ -63,6 +72,7 @@ class AppointmentOut(BaseModel):
     vehicle_id: uuid.UUID
     vehicle_sku: str
     vehicle_label: str
+    vehicle_image: str | None
     appointment_type: str
     scheduled_at: datetime
     status: str

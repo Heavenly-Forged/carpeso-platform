@@ -1,7 +1,9 @@
-﻿import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
 import { CartProvider } from "./context/CartContext";
+import { AnimatedRoutes } from "./components/AnimatedRoutes";
+import { SignOutOverlay } from "./components/SignOutOverlay";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { CustomerLayout } from "./layouts/CustomerLayout";
 import { ManagementLayout } from "./layouts/ManagementLayout";
@@ -11,6 +13,7 @@ import { CustomerHomePlaceholder } from "./pages/CustomerHomePlaceholder";
 import { VehiclesCatalogPage } from "./pages/VehiclesCatalogPage";
 import { VehicleDetailPage } from "./pages/VehicleDetailPage";
 import { PartsCatalogPage } from "./pages/PartsCatalogPage";
+import { PartDetailPage } from "./pages/PartDetailPage";
 import { MyBookingsPage } from "./pages/MyBookingsPage";
 import { ManagementDashboardPlaceholder } from "./pages/ManagementDashboardPlaceholder";
 import { HRPortalPage } from "./pages/HRPortalPage";
@@ -27,7 +30,8 @@ export default function App() {
       <ToastProvider>
         <CartProvider>
           <BrowserRouter>
-            <Routes>
+            <SignOutOverlay />
+            <AnimatedRoutes>
               <Route path="/login" element={<LoginPage />} />
               <Route path="/register" element={<RegisterPage />} />
 
@@ -36,6 +40,7 @@ export default function App() {
                 <Route path="/vehicles" element={<VehiclesCatalogPage />} />
                 <Route path="/vehicles/:vehicleId" element={<VehicleDetailPage />} />
                 <Route path="/parts" element={<PartsCatalogPage />} />
+                <Route path="/parts/:partId" element={<PartDetailPage />} />
                 <Route
                   path="/my-bookings"
                   element={
@@ -65,7 +70,7 @@ export default function App() {
               </Route>
 
               <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
+            </AnimatedRoutes>
           </BrowserRouter>
         </CartProvider>
       </ToastProvider>

@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Check, CheckCircle2, Gauge, Plus, ShieldCheck, Wrench } from "lucide-react";
 import { apiRequest } from "../services/api";
@@ -30,7 +30,7 @@ export function CustomerHomePlaceholder() {
     <div className="space-y-20 pb-20">
       {/* Hero Section */}
       <section className="relative bg-[#09090B] border-b border-white/10 overflow-hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-20 lg:py-28 grid lg:grid-cols-12 gap-12 items-center">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 sm:py-20 lg:py-28 grid lg:grid-cols-12 gap-12 items-center">
           <div className="lg:col-span-7 space-y-6">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-semibold uppercase tracking-widest text-[#D71920]">
               Performance Showroom & Motorsport Parts
@@ -115,7 +115,7 @@ export function CustomerHomePlaceholder() {
             Loading showroom vehicles...
           </div>
         ) : (
-          <div className="grid md:grid-cols-3 gap-6">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {vehicles.map((v) => (
               <Link
                 key={v.id}
@@ -124,9 +124,9 @@ export function CustomerHomePlaceholder() {
               >
                 <div>
                   <div className="aspect-[16/10] bg-black overflow-hidden relative">
-                    {v.primary_image_url ? (
+                    {v.images[0] ? (
                       <img
-                        src={v.primary_image_url}
+                        src={v.images[0].image_url}
                         alt={`${v.brand} ${v.model}`}
                         className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                       />
@@ -150,7 +150,7 @@ export function CustomerHomePlaceholder() {
                   </div>
                   <div className="p-5">
                     <div className="text-xs text-zinc-400 font-mono">
-                      {v.year} · {v.transmission} · {v.fuel_type}
+                      {[v.year, v.specs?.transmission, v.specs?.fuel_type].filter(Boolean).join(" · ")}
                     </div>
                     <h3 className="font-display text-lg font-bold mt-1">
                       {v.brand} {v.model}
@@ -215,7 +215,7 @@ export function CustomerHomePlaceholder() {
                   </div>
                   <div className="p-4">
                     <div className="text-[11px] font-mono text-zinc-500">{p.sku}</div>
-                    <h3 className="text-sm font-semibold text-white mt-0.5">{p.name}</h3>
+                    <Link to={`/parts/${p.id}`} className="block text-sm font-semibold text-white mt-0.5 hover:text-[#ff4b52] transition">{p.name}</Link>
                   </div>
                 </div>
                 <div className="p-4 pt-3 border-t border-white/10 flex items-center justify-between gap-2">

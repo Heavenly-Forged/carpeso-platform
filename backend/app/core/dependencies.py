@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -51,6 +51,20 @@ def require_employee(current_user: User = Depends(get_current_user)) -> User:
     if current_user.user_type != "employee":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Management portal access denied")
     return current_user
+
+
+def require_any_permission(*permission_codes: str):
+    def _dependency(current_user: User = Depends(get_current_user)) -> User:
+        if "Superadmin" in {r.name for r in current_user.roles}:
+            return current_user
+        if not get_user_permission_codes(current_user).intersection(permission_codes):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Missing required permission: {' or '.join(permission_codes)}",
+            )
+        return current_user
+
+    return _dependency
 
 
 def require_permission(permission_code: str):

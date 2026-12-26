@@ -1,9 +1,10 @@
 import secrets
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
 from app.domains.audit.service import record_audit_log
@@ -17,7 +18,12 @@ from app.domains.hr.schemas import (
     LeaveRequestOut,
     LeaveReviewRequest,
 )
-from app.domains.users.models import Employee, User
+from app.domains.users.models import Department, Employee, User
+
+
+# Philippine time has no daylight saving, so a fixed offset is exact
+COMPANY_TIMEZONE = timezone(timedelta(hours=8))
+UNASSIGNED_DEPARTMENT = "Unassigned"
 
 
 def _gen_code(prefix: str) -> str:
@@ -34,28 +40,29 @@ def get_or_create_employee(db: Session, user: User) -> Employee:
         )
     emp = db.query(Employee).filter(Employee.user_id == user.id).first()
     if not emp:
-        emp = Employee(
-            user_id=user.id,
-            employee_code=f"EMP-{secrets.token_hex(3).upper()}",
-            department="General Operations",
-            job_title="Staff Member",
-            hire_date=datetime.now(timezone.utc).date(),
-            employment_status="active",
-            leave_balance_days=Decimal("15.0"),
-        )
+        emp = _default_employee(user)
         db.add(emp)
         db.commit()
         db.refresh(emp)
     return emp
 
 
-def _department_name(emp):
-    dept = getattr(emp, "department", None)
-    if dept is None:
-        return getattr(emp, "department_name", None)
-    if isinstance(dept, str):
-        return dept
-    return getattr(dept, "name", None) or str(dept)
+def _default_employee(user: User) -> Employee:
+    return Employee(
+        user_id=user.id,
+        employee_code=f"EMP-{secrets.token_hex(3).upper()}",
+        position="Staff Member",
+        hire_date=_local_today(),
+        employment_status="active",
+    )
+
+
+def _local_today() -> date:
+    return datetime.now(COMPANY_TIMEZONE).date()
+
+
+def _department_name(emp: Employee) -> str:
+    return emp.department.name if emp.department else UNASSIGNED_DEPARTMENT
 
 
 def serialize_employee(emp: Employee) -> EmployeeProfileOut:
@@ -68,10 +75,10 @@ def serialize_employee(emp: Employee) -> EmployeeProfileOut:
         email=u.email if u else "",
         roles=[r.name for r in u.roles] if u else [],
         department=_department_name(emp),
-        job_title=(getattr(emp, "job_title", None) or getattr(emp, "position", None) or getattr(emp, "title", None) or getattr(getattr(emp, "role", None), "name", None) or getattr(emp, "role", None) or ""),
+        job_title=emp.position,
         hire_date=emp.hire_date,
         employment_status=emp.employment_status,
-        leave_balance_days=getattr(emp, "leave_balance_days", getattr(emp, "remaining_leave_days", getattr(emp, "pto_balance", 0))),
+        leave_balance_days=emp.leave_balance_days,
     )
 
 
@@ -121,7 +128,7 @@ def clock_in_employee(
 ) -> AttendanceLogOut:
     emp = get_or_create_employee(db, user)
     now = datetime.now(timezone.utc)
-    today = now.date()
+    today = _local_today()
 
     open_shift = (
         db.query(AttendanceLog)
@@ -223,10 +230,10 @@ def submit_leave_request(
         )
 
     days_count = Decimal(str((payload.end_date - payload.start_date).days + 1))
-    if payload.leave_type != "unpaid" and getattr(emp, "leave_balance_days", getattr(emp, "remaining_leave_days", getattr(emp, "pto_balance", 0))) < days_count:
+    if payload.leave_type != "unpaid" and emp.leave_balance_days < days_count:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Insufficient leave balance ({getattr(emp, "leave_balance_days", getattr(emp, "remaining_leave_days", getattr(emp, "pto_balance", 0)))} days available)",
+            detail=f"Insufficient leave balance ({emp.leave_balance_days} days available)",
         )
 
     lv = LeaveRequest(
@@ -304,15 +311,7 @@ def manage_list_employees(db: Session) -> list[EmployeeProfileOut]:
     emp_users = db.query(User).filter(User.user_type == "employee").all()
     for u in emp_users:
         if not u.employee_profile:
-            db.add(
-                Employee(
-                    user_id=u.id,
-                    employee_code=f"EMP-{secrets.token_hex(3).upper()}",
-                    department="General Operations",
-                    job_title="Staff Member",
-                    hire_date=datetime.now(timezone.utc).date(),
-                )
-            )
+            db.add(_default_employee(u))
     db.commit()
 
     rows = (
@@ -341,13 +340,20 @@ def manage_update_employee(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Employee profile not found")
 
     if payload.department is not None:
-        emp.department = payload.department.strip()
+        name = payload.department.strip()
+        if not name or name == UNASSIGNED_DEPARTMENT:
+            emp.department = None
+        else:
+            department = db.query(Department).filter(func.lower(Department.name) == name.lower()).first()
+            if not department:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown department: {name}")
+            emp.department = department
     if payload.job_title is not None:
-        emp.job_title = payload.job_title.strip()
+        emp.position = payload.job_title.strip()
     if payload.employment_status is not None:
         emp.employment_status = payload.employment_status
     if payload.leave_balance_days is not None:
-        setattr(emp, "leave_balance_days", payload.leave_balance_days)
+        emp.leave_balance_days = payload.leave_balance_days
 
     record_audit_log(
         db,
@@ -357,8 +363,8 @@ def manage_update_employee(
         entity_id=str(emp.id),
         after_state={
             "employee_code": emp.employee_code,
-            "department": emp.department,
-            "job_title": (getattr(emp, "job_title", None) or getattr(emp, "position", None) or getattr(emp, "title", None) or getattr(getattr(emp, "role", None), "name", None) or getattr(emp, "role", None) or ""),
+            "department": _department_name(emp),
+            "job_title": emp.position,
             "status": emp.employment_status,
         },
         ip_address=ip_address,

@@ -1,4 +1,4 @@
-﻿services:
+services:
   - type: web
     name: carpeso-api
     runtime: python
@@ -13,4 +13,17 @@
       - key: JWT_SECRET_KEY
         generateValue: true
       - key: FRONTEND_URL
+        sync: false
+      - key: ENVIRONMENT
+        value: production
+      # Official recipient accounts shown to customers when they pay online
+      - key: CARPESO_BANK_NAME
+        sync: false
+      - key: CARPESO_BANK_ACCOUNT_NAME
+        sync: false
+      - key: CARPESO_BANK_ACCOUNT_NUMBER
+        sync: false
+      - key: CARPESO_GCASH_NAME
+        sync: false
+      - key: CARPESO_GCASH_NUMBER
         sync: false

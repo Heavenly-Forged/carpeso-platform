@@ -1,7 +1,8 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Clock, FileSpreadsheet, Plus, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../services/api";
+import { ResponsiveTable } from "../components/ResponsiveTable";
 import { ReportModal } from "../components/ReportModal";
 
 export function HRPortalPage() {
@@ -13,6 +14,7 @@ export function HRPortalPage() {
   const [myAttendance, setMyAttendance] = useState([]);
   const [myLeaves, setMyLeaves] = useState([]);
 
+  const [departments, setDepartments] = useState([]);
   const [allEmployees, setAllEmployees] = useState([]);
   const [allAttendance, setAllAttendance] = useState([]);
   const [allLeaves, setAllLeaves] = useState([]);
@@ -45,11 +47,13 @@ export function HRPortalPage() {
       setMyLeaves(lveData);
 
       if (isHRAdmin) {
-        const [emps, allAtt, allLve] = await Promise.all([
-          apiRequest("/hr/manage/employees").catch(() => []),
-          apiRequest("/hr/manage/attendance").catch(() => []),
-          apiRequest("/hr/manage/leaves").catch(() => []),
+        const [emps, allAtt, allLve, depts] = await Promise.all([
+          apiRequest("/hr/manage/employees"),
+          apiRequest("/hr/manage/attendance"),
+          apiRequest("/hr/manage/leaves"),
+          apiRequest("/hr/manage/departments"),
         ]);
+        setDepartments(depts);
         setAllEmployees(emps);
         setAllAttendance(allAtt);
         setAllLeaves(allLve);
@@ -301,7 +305,7 @@ export function HRPortalPage() {
             <div className="px-4 py-3 bg-zinc-50 border-b border-zinc-200 text-xs font-bold">
               My Daily Time Record ({myAttendance.length})
             </div>
-            <table className="w-full text-left border-collapse text-xs">
+            <ResponsiveTable>
               <thead>
                 <tr className="border-b border-zinc-200 text-[11px] font-semibold uppercase text-zinc-500">
                   <th className="py-2.5 px-4">Date</th>
@@ -336,14 +340,14 @@ export function HRPortalPage() {
                   ))
                 )}
               </tbody>
-            </table>
+            </ResponsiveTable>
           </div>
 
           <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
             <div className="px-4 py-3 bg-zinc-50 border-b border-zinc-200 text-xs font-bold">
               My Leave Requests ({myLeaves.length})
             </div>
-            <table className="w-full text-left border-collapse text-xs">
+            <ResponsiveTable>
               <thead>
                 <tr className="border-b border-zinc-200 text-[11px] font-semibold uppercase text-zinc-500">
                   <th className="py-2.5 px-4">Ref / Type</th>
@@ -387,14 +391,14 @@ export function HRPortalPage() {
                   ))
                 )}
               </tbody>
-            </table>
+            </ResponsiveTable>
           </div>
         </div>
       )}
 
       {isHRAdmin && tab === "hr_leaves" && (
         <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <ResponsiveTable>
             <thead>
               <tr className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                 <th className="py-3 px-4">Ref #</th>
@@ -452,13 +456,13 @@ export function HRPortalPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ResponsiveTable>
         </div>
       )}
 
       {isHRAdmin && tab === "hr_attendance" && (
         <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <ResponsiveTable>
             <thead>
               <tr className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                 <th className="py-3 px-4">Date</th>
@@ -485,13 +489,13 @@ export function HRPortalPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ResponsiveTable>
         </div>
       )}
 
       {isHRAdmin && tab === "hr_directory" && (
         <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <ResponsiveTable>
             <thead>
               <tr className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                 <th className="py-3 px-4">Emp Code</th>
@@ -529,14 +533,14 @@ export function HRPortalPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ResponsiveTable>
         </div>
       )}
 
       {/* File Leave Modal */}
       {showLeaveModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl w-full max-w-md border border-zinc-200 p-6 text-xs shadow-2xl">
+        <div className="modal-backdrop fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="modal-panel bg-white rounded-xl w-full max-w-md border border-zinc-200 p-6 text-xs shadow-2xl">
             <div className="flex justify-between items-center pb-3 mb-4 border-b border-zinc-200">
               <h3 className="font-display text-sm font-bold">File Leave Request</h3>
               <button type="button" onClick={() => setShowLeaveModal(false)} className="cursor-pointer text-zinc-400 hover:text-zinc-700">
@@ -602,8 +606,8 @@ export function HRPortalPage() {
 
       {/* Edit Employee Modal */}
       {editEmp && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl w-full max-w-md border border-zinc-200 p-6 text-xs shadow-2xl">
+        <div className="modal-backdrop fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="modal-panel bg-white rounded-xl w-full max-w-md border border-zinc-200 p-6 text-xs shadow-2xl">
             <div className="flex justify-between items-center pb-3 mb-4 border-b border-zinc-200">
               <h3 className="font-display text-sm font-bold">
                 Edit Employee — {editEmp.employee_code}
@@ -615,12 +619,17 @@ export function HRPortalPage() {
             <form onSubmit={handleSaveEmployee} className="space-y-3">
               <div>
                 <label className="block font-semibold text-zinc-600 mb-1">Department</label>
-                <input
-                  required
+                <select
                   value={empDept}
                   onChange={(e) => setEmpDept(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-300 px-3 py-2"
-                />
+                  className="w-full rounded-lg border border-zinc-300 px-3 py-2 bg-white"
+                >
+                  {["Unassigned", ...departments].map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
                 <label className="block font-semibold text-zinc-600 mb-1">Job Title</label>
@@ -649,6 +658,7 @@ export function HRPortalPage() {
                   <input
                     type="number"
                     step="0.5"
+                    min="0"
                     required
                     value={empBalance}
                     onChange={(e) => setEmpBalance(e.target.value)}

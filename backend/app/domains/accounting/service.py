@@ -1,9 +1,9 @@
-﻿import secrets
+import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload
 
@@ -13,13 +13,19 @@ from app.domains.accounting.schemas import (
     InvoiceOut,
     LedgerEntryCreateRequest,
     LedgerEntryOut,
+    PaymentDetailsRequest,
     PaymentReviewRequest,
     PaymentSubmissionOut,
     PaymentSubmitRequest,
+    ProofFileOut,
 )
+from app.domains.accounting.summary import payment_summary
+from app.core.dependencies import get_user_permission_codes
 from app.domains.audit.service import record_audit_log
+from app.domains.files.models import StoredFile
+from app.domains.files.service import PROOF_TYPES, store_upload
 from app.domains.orders.models import PartOrder, PurchaseProgressStage
-from app.domains.orders.service import get_or_init_reservation_progress
+from app.domains.orders.service import ensure_reservation_stages
 from app.domains.sales.models import Reservation
 from app.domains.users.models import Customer, User
 
@@ -44,13 +50,25 @@ def _get_or_create_customer(db: Session, user: User) -> Customer:
     return customer
 
 
+def serialize_proof_file(f: StoredFile) -> ProofFileOut:
+    return ProofFileOut(id=f.id, filename=f.filename, content_type=f.content_type, size_bytes=f.size_bytes)
+
+
 def serialize_payment(p: PaymentSubmission) -> PaymentSubmissionOut:
     cust_user = p.customer.user if p.customer else None
-    target_code = ""
+    target_code, target_label, target_status, expected_amount = "", "", None, None
     if p.target_type == "reservation" and p.reservation:
+        vehicle = p.reservation.vehicle
         target_code = p.reservation.reference_code
+        target_status = p.reservation.status
+        if vehicle:
+            target_label = f"{vehicle.year} {vehicle.brand} {vehicle.model}"
+            expected_amount = vehicle.price
     elif p.target_type == "part_order" and p.part_order:
         target_code = p.part_order.order_number
+        target_status = p.part_order.status
+        target_label = ", ".join(f"{i.quantity}x {i.part_name}" for i in p.part_order.items)
+        expected_amount = p.part_order.total_amount
 
     return PaymentSubmissionOut(
         id=p.id,
@@ -59,18 +77,25 @@ def serialize_payment(p: PaymentSubmission) -> PaymentSubmissionOut:
         reservation_id=p.reservation_id,
         part_order_id=p.part_order_id,
         target_code=target_code,
+        target_label=target_label,
+        target_status=target_status,
+        expected_amount=expected_amount,
         customer_id=p.customer_id,
         customer_name=cust_user.full_name if cust_user else "Unknown Customer",
         customer_email=cust_user.email if cust_user else "",
+        customer_phone=cust_user.phone if cust_user else None,
         amount=p.amount,
         payment_method=p.payment_method,
+        payment_date=p.payment_date,
         proof_url=p.proof_url,
+        proof_file=serialize_proof_file(p.proof_file) if p.proof_file else None,
         notes=p.notes,
         status=p.status,
         review_notes=p.review_notes,
         verifier_name=p.verifier.full_name if p.verifier else None,
         verified_at=p.verified_at,
         created_at=p.created_at,
+        updated_at=p.updated_at,
     )
 
 
@@ -115,21 +140,117 @@ def serialize_ledger(entry: LedgerEntry) -> LedgerEntryOut:
     )
 
 
-def _load_payment(db: Session, payment_id: uuid.UUID) -> PaymentSubmission:
+def _payment_load_options() -> tuple:
+    return (
+        joinedload(PaymentSubmission.customer).joinedload(Customer.user),
+        joinedload(PaymentSubmission.reservation).joinedload(Reservation.vehicle),
+        joinedload(PaymentSubmission.part_order).selectinload(PartOrder.items),
+        joinedload(PaymentSubmission.proof_file),
+        joinedload(PaymentSubmission.verifier),
+    )
+
+
+def _load_payment(db: Session, payment_id: uuid.UUID, *, lock: bool = False) -> PaymentSubmission:
+    if lock:
+        # Serialise customer edits against staff review of the same submission.
+        db.query(PaymentSubmission.id).filter(PaymentSubmission.id == payment_id).with_for_update().first()
     p = (
         db.query(PaymentSubmission)
-        .options(
-            joinedload(PaymentSubmission.customer).joinedload(Customer.user),
-            joinedload(PaymentSubmission.reservation),
-            joinedload(PaymentSubmission.part_order),
-            joinedload(PaymentSubmission.verifier),
-        )
+        .options(*_payment_load_options())
         .filter(PaymentSubmission.id == payment_id)
         .first()
     )
     if not p:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment submission not found")
     return p
+
+
+def _check_payment_details(db: Session, payload: PaymentDetailsRequest, user: User) -> None:
+    # One day of leeway: the customer's local date can be ahead of the server's UTC date.
+    if payload.payment_date and payload.payment_date > datetime.now(timezone.utc).date() + timedelta(days=1):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Payment date cannot be in the future")
+    if payload.proof_file_id:
+        stored = db.query(StoredFile).filter(StoredFile.id == payload.proof_file_id).first()
+        if not stored or stored.purpose != "payment_proof" or stored.uploaded_by != user.id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Uploaded proof file not found")
+    elif not payload.proof_url and payload.payment_method in {"bank_transfer", "gcash"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Attach a receipt file or a receipt link for online payments",
+        )
+
+
+def upload_payment_proof(db: Session, file: UploadFile, user: User) -> ProofFileOut:
+    _get_or_create_customer(db, user)
+    stored = store_upload(db, file, purpose="payment_proof", allowed_types=PROOF_TYPES, user_id=user.id)
+    db.commit()
+    return serialize_proof_file(stored)
+
+
+def get_payment_proof_file(db: Session, payment_id: uuid.UUID, user: User) -> StoredFile:
+    p = _load_payment(db, payment_id)
+    is_owner = p.customer is not None and p.customer.user_id == user.id
+    is_reviewer = (
+        "payments:verify" in get_user_permission_codes(user) or "Superadmin" in {r.name for r in user.roles}
+    )
+    if not (is_owner or is_reviewer) or not p.proof_file:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment proof not found")
+    return p.proof_file
+
+
+def update_customer_payment(
+    db: Session,
+    payment_id: uuid.UUID,
+    payload: PaymentDetailsRequest,
+    user: User,
+    ip_address: str | None = None,
+) -> PaymentSubmissionOut:
+    customer = _get_or_create_customer(db, user)
+    p = _load_payment(db, payment_id, lock=True)
+    if p.customer_id != customer.id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment submission not found")
+    if p.status != "pending":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "This payment is already verified and can no longer be changed"
+                if p.status == "verified"
+                else "This proof was rejected. Submit a new one instead."
+            ),
+        )
+    _check_payment_details(db, payload, user)
+
+    def snapshot() -> dict:
+        return {
+            "reference_number": p.reference_number,
+            "amount": str(p.amount),
+            "payment_method": p.payment_method,
+            "proof_file_id": str(p.proof_file_id) if p.proof_file_id else None,
+            "proof_url": p.proof_url,
+        }
+
+    before = snapshot()
+    p.reference_number = payload.reference_number
+    p.amount = payload.amount
+    p.payment_method = payload.payment_method
+    p.payment_date = payload.payment_date
+    p.proof_url = payload.proof_url
+    p.proof_file_id = payload.proof_file_id
+    p.notes = payload.notes
+    p.updated_at = datetime.now(timezone.utc)
+
+    record_audit_log(
+        db,
+        actor_id=user.id,
+        action="PAYMENT_PROOF_UPDATED",
+        entity_type="payment_submission",
+        entity_id=str(p.id),
+        before_state=before,
+        after_state=snapshot(),
+        ip_address=ip_address,
+    )
+    db.commit()
+    return serialize_payment(_load_payment(db, p.id))
 
 
 def submit_customer_payment(
@@ -143,47 +264,49 @@ def submit_customer_payment(
     if payload.target_type == "reservation":
         if not payload.reservation_id:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="reservation_id is required")
-        res = db.query(Reservation).filter(Reservation.id == payload.reservation_id).first()
+        # Locking the transaction row stops a double click creating two submissions.
+        res = db.query(Reservation).filter(Reservation.id == payload.reservation_id).with_for_update().first()
         if not res or res.customer_id != customer.id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reservation not found")
-        target_code = res.reference_code
+        target_id, target_code, target_status = res.id, res.reference_code, res.status
     else:
         if not payload.part_order_id:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="part_order_id is required")
-        order = db.query(PartOrder).filter(PartOrder.id == payload.part_order_id).first()
+        order = db.query(PartOrder).filter(PartOrder.id == payload.part_order_id).with_for_update().first()
         if not order or order.customer_id != customer.id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Part order not found")
-        target_code = order.order_number
+        target_id, target_code, target_status = order.id, order.order_number, order.status
 
-    existing_verified = (
-        db.query(PaymentSubmission)
-        .filter(
-            PaymentSubmission.customer_id == customer.id,
-            PaymentSubmission.target_type == payload.target_type,
-            PaymentSubmission.status == "verified",
-            (
-                PaymentSubmission.reservation_id == payload.reservation_id
-                if payload.target_type == "reservation"
-                else PaymentSubmission.part_order_id == payload.part_order_id
-            ),
+    if target_status in {"cancelled", "rejected"}:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"This transaction is {target_status} and can no longer be paid",
         )
-        .first()
-    )
-    if existing_verified:
+
+    current = payment_summary(db, payload.target_type, target_id)
+    if current.status == "pending":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A payment proof is already awaiting review. Edit that submission instead of sending another.",
+        )
+    if current.status == "verified":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="A verified payment already exists for this transaction. Contact Accounting for adjustments.",
         )
 
+    _check_payment_details(db, payload, user)
     payment = PaymentSubmission(
-        reference_number=payload.reference_number.strip(),
+        reference_number=payload.reference_number,
         target_type=payload.target_type,
         reservation_id=payload.reservation_id if payload.target_type == "reservation" else None,
         part_order_id=payload.part_order_id if payload.target_type == "part_order" else None,
         customer_id=customer.id,
         amount=payload.amount,
         payment_method=payload.payment_method,
-        proof_url=payload.proof_url.strip() if payload.proof_url else None,
+        payment_date=payload.payment_date,
+        proof_url=payload.proof_url,
+        proof_file_id=payload.proof_file_id,
         notes=payload.notes,
         status="pending",
     )
@@ -211,12 +334,7 @@ def list_customer_accounting(db: Session, user: User) -> dict:
     customer = _get_or_create_customer(db, user)
     payments = (
         db.query(PaymentSubmission)
-        .options(
-            joinedload(PaymentSubmission.customer).joinedload(Customer.user),
-            joinedload(PaymentSubmission.reservation),
-            joinedload(PaymentSubmission.part_order),
-            joinedload(PaymentSubmission.verifier),
-        )
+        .options(*_payment_load_options())
         .filter(PaymentSubmission.customer_id == customer.id)
         .order_by(PaymentSubmission.created_at.desc())
         .all()
@@ -240,12 +358,7 @@ def list_customer_accounting(db: Session, user: User) -> dict:
 
 
 def manage_list_payments(db: Session, status_filter: str | None = None) -> list[PaymentSubmissionOut]:
-    query = db.query(PaymentSubmission).options(
-        joinedload(PaymentSubmission.customer).joinedload(Customer.user),
-        joinedload(PaymentSubmission.reservation),
-        joinedload(PaymentSubmission.part_order),
-        joinedload(PaymentSubmission.verifier),
-    )
+    query = db.query(PaymentSubmission).options(*_payment_load_options())
     if status_filter:
         query = query.filter(PaymentSubmission.status == status_filter)
     rows = query.order_by(PaymentSubmission.created_at.desc()).all()
@@ -259,17 +372,40 @@ def manage_review_payment(
     actor: User,
     ip_address: str | None = None,
 ) -> PaymentSubmissionOut:
-    p = _load_payment(db, payment_id)
+    p = _load_payment(db, payment_id, lock=True)
     if p.status != "pending":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Payment has already been {p.status}",
         )
+    if payload.expected_updated_at and payload.expected_updated_at != p.updated_at:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="The customer changed this payment proof while you were reviewing it. Check the updated details.",
+        )
+    if payload.status == "verified":
+        target = p.reservation if p.target_type == "reservation" else p.part_order
+        if target is not None:
+            # Hold the transaction row so it cannot be cancelled while being verified
+            model = type(target)
+            db.query(model.id).filter(model.id == target.id).with_for_update().first()
+            db.refresh(target, attribute_names=["status"])
+        if target is not None and target.status in {"cancelled", "rejected"}:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"This transaction is {target.status}, so its payment cannot be verified. Reject it and "
+                "arrange a refund with the customer if money was received.",
+            )
+        if target is not None and payment_summary(db, p.target_type, target.id).status == "verified":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Another payment is already verified for this transaction",
+            )
 
     p.status = payload.status
     p.review_notes = payload.review_notes
     p.verified_by = actor.id
-    p.verified_at = datetime.now(timezone.utc)
+    p.verified_at = p.updated_at = datetime.now(timezone.utc)
 
     if payload.status == "verified":
         # 1. Generate official Invoice / Receipt (12% VAT breakdown included)
@@ -312,7 +448,7 @@ def manage_review_payment(
 
         # 3. Advance Purchase Progress Stage & Confirm Pending Booking/Order
         if p.target_type == "reservation" and p.reservation_id:
-            get_or_init_reservation_progress(db, p.reservation_id)
+            ensure_reservation_stages(db, [p.reservation_id])
             stage = (
                 db.query(PurchaseProgressStage)
                 .filter(

@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -69,6 +69,7 @@ class PartOrderItem(Base):
     subtotal: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
 
     order: Mapped["PartOrder"] = relationship("PartOrder", back_populates="items")
+    part = relationship("Part")
 
 
 class PurchaseProgressStage(Base):

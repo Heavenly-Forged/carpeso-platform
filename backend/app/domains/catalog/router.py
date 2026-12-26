@@ -1,6 +1,6 @@
-﻿import uuid
+import uuid
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -19,6 +19,7 @@ from app.domains.catalog.service import (
     adjust_part_stock,
     create_part,
     create_vehicle,
+    get_part_by_id,
     get_vehicle_by_id,
     list_inventory_movements,
     list_parts,
@@ -26,6 +27,8 @@ from app.domains.catalog.service import (
     update_part,
     update_vehicle,
 )
+from app.domains.files.models import StoredFile
+from app.domains.files.service import IMAGE_TYPES, file_response, store_upload
 from app.domains.users.models import User
 
 public_router = APIRouter(prefix="/catalog", tags=["Public Showroom Catalog"])
@@ -56,6 +59,11 @@ def browse_parts(
     db: Session = Depends(get_db),
 ):
     return list_parts(db, public_only=True, category=category, search=search)
+
+
+@public_router.get("/parts/{part_id}", response_model=PartOut)
+def get_public_part(part_id: uuid.UUID, db: Session = Depends(get_db)):
+    return get_part_by_id(db, part_id)
 
 
 # --- INTERNAL MANAGEMENT ENDPOINTS ---
@@ -155,46 +163,32 @@ def manage_get_movements(
 ):
     return list_inventory_movements(db, limit=limit)
 
-import uuid
-from pathlib import Path
-from fastapi import File, Request, UploadFile
 
-ALLOWED_IMAGE_TYPES = {
-    "image/jpeg": ".jpg",
-    "image/jpg": ".jpg",
-    "image/png": ".png",
-    "image/webp": ".webp",
-}
-MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
-
+# --- PRODUCT IMAGES ---
 
 @inventory_router.post("/upload-image")
-async def upload_product_image(
+def upload_product_image(
     request: Request,
     file: UploadFile = File(...),
-    current_user=Depends(require_permission("catalog:write")),
+    db: Session = Depends(get_db),
+    actor: User = Depends(require_permission("catalog:write")),
 ):
-    if file.content_type not in ALLOWED_IMAGE_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail="Unsupported image format. Please upload a JPG, JPEG, PNG, or WebP file.",
-        )
+    stored = store_upload(db, file, purpose="product_image", allowed_types=IMAGE_TYPES, user_id=actor.id)
+    db.commit()
+    # Behind the hosting proxy the request looks like plain http; use the original scheme
+    # so the HTTPS storefront does not receive a blocked http:// image link.
+    scheme = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    image_url = request.url_for("get_product_image", file_id=stored.id).replace(scheme=scheme)
+    return {"image_url": str(image_url), "filename": stored.filename}
 
-    raw = await file.read()
-    if len(raw) == 0:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
-    if len(raw) > MAX_IMAGE_BYTES:
-        raise HTTPException(
-            status_code=400,
-            detail="Image exceeds the 5 MB maximum upload size.",
-        )
 
-    ext = ALLOWED_IMAGE_TYPES[file.content_type]
-    filename = f"{uuid.uuid4().hex}{ext}"
-    dest_dir = Path(__file__).resolve().parents[3] / "uploads" / "products"
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    dest_path = dest_dir / filename
-    dest_path.write_bytes(raw)
-
-    base_url = str(request.base_url).rstrip("/")
-    return {"image_url": f"{base_url}/uploads/products/{filename}", "filename": filename}
+@public_router.get("/images/{file_id}")
+def get_product_image(file_id: uuid.UUID, db: Session = Depends(get_db)):
+    stored = (
+        db.query(StoredFile)
+        .filter(StoredFile.id == file_id, StoredFile.purpose == "product_image")
+        .first()
+    )
+    if not stored:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found")
+    return file_response(stored, public=True)

@@ -1,4 +1,4 @@
-﻿from fastapi import HTTPException, status
+from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.dependencies import get_user_permission_codes
@@ -11,11 +11,14 @@ from app.domains.users.models import Customer, Role, User
 def serialize_user_profile(user: User) -> UserProfileResponse:
     role_names = sorted([r.name for r in user.roles])
     perm_codes = sorted(list(get_user_permission_codes(user)))
+    customer = user.customer_profile
     return UserProfileResponse(
         id=user.id,
         email=user.email,
         full_name=user.full_name,
         phone=user.phone,
+        address=customer.address if customer else None,
+        city=customer.city if customer else None,
         user_type=user.user_type,
         is_active=user.is_active,
         roles=role_names,
