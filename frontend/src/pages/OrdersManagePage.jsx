@@ -59,7 +59,7 @@ export function OrdersManagePage() {
     e.preventDefault();
     if (!stageModal) return;
     try {
-      await apiRequest(`/orders/manage/progress-stages/${stageModal.id}`, {
+      await apiRequest(`/orders/manage/progress/${stageModal.id}`, {
         method: "PATCH",
         body: JSON.stringify({ status: stageStatus, notes: stageNotes.trim() || null }),
       });
