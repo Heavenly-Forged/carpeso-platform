@@ -19,6 +19,7 @@ const STATUS_TONES = {
   active: "green",
   available: "green",
   reserved: "amber",
+  partially_paid: "blue",
   maintenance: "amber",
   on_leave: "amber",
   rejected: "red",
@@ -31,6 +32,7 @@ const PAYMENT_LABELS = {
   pending: "Payment under review",
   rejected: "Payment rejected",
   verified: "Paid",
+  partially_paid: "Balance due",
 };
 
 export function StatusBadge({ status, payment = false, variant = "dark" }) {

@@ -8,7 +8,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { Modal } from "../components/Modal";
 import { ProofPreview } from "../components/ProofPreview";
 import { useRefreshOnFocus } from "../hooks/useRefreshOnFocus";
-import { PAYMENT_METHODS, formatDate, formatDateTime, peso } from "../utils/format";
+import { PAYMENT_FOR, PAYMENT_METHODS, formatDate, formatDateTime, peso } from "../utils/format";
 import { downloadInvoicePdf } from "../utils/invoicePdf";
 
 export function AccountingManagePage() {
@@ -269,7 +269,7 @@ export function AccountingManagePage() {
                   <td className="py-3 px-4">
                     <div>
                       <div className="font-semibold">{p.customer_name}</div>
-                      <div className="text-[11px] text-zinc-500">{p.target_label}</div>
+                      <div className="text-[11px] text-zinc-500">{p.target_label} · {PAYMENT_FOR[p.payment_for]}</div>
                       <div className="text-[11px] font-mono text-zinc-500">{p.target_code}</div>
                     </div>
                   </td>
@@ -416,7 +416,7 @@ export function AccountingManagePage() {
                   received.
                 </p>
               )}
-              {reviewing.status === "pending" && Number(reviewing.amount) !== Number(reviewing.expected_amount) && (
+              {reviewing.status === "pending" && ![Number(reviewing.expected_amount), Number(reviewing.remaining_total)].includes(Number(reviewing.amount)) && (
                 <p className="flex gap-2 p-3 rounded-lg bg-amber-50 text-amber-900">
                   <AlertTriangle className="w-4 h-4 shrink-0" />
                   The amount paid does not match the {peso(reviewing.expected_amount)} due.
@@ -425,7 +425,9 @@ export function AccountingManagePage() {
               <dl className="space-y-2">
                 {[
                   ["For", reviewing.target_label],
+                  ["Payment for", PAYMENT_FOR[reviewing.payment_for]],
                   ["Amount due", peso(reviewing.expected_amount)],
+                  ["Total unpaid", reviewing.payment_for === "reservation_fee" && peso(reviewing.remaining_total)],
                   ["Amount paid", peso(reviewing.amount)],
                   ["Method", PAYMENT_METHODS[reviewing.payment_method]],
                   ["Reference", reviewing.reference_number],

@@ -38,7 +38,10 @@ class ReservationOut(BaseModel):
     status: str
     reservation_fee: Decimal
     payment_status: str
+    payment_for: str  # what amount_due is: reservation_fee | balance
+    amount_paid: Decimal
     amount_due: Decimal
+    balance: Decimal
     progress_stages: list[ProgressStageOut]
     preferred_payment_method: str
     customer_notes: str | None

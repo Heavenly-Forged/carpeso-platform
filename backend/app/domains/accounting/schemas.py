@@ -61,7 +61,9 @@ class PaymentSubmissionOut(BaseModel):
     target_code: str
     target_label: str
     target_status: str | None
+    payment_for: str  # reservation_fee | balance | full
     expected_amount: Decimal | None
+    remaining_total: Decimal | None  # everything unpaid before this payment
     customer_id: uuid.UUID
     customer_name: str
     customer_email: str

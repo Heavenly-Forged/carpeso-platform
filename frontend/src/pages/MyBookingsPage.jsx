@@ -20,6 +20,7 @@ const TABS = [
 ];
 // Links shared before the page was split into tabs
 const OLD_HASHES = { reservations: "garage", invoices: "payments" };
+const PAYABLE = ["unpaid", "rejected", "partially_paid"];
 const CLOSED = ["cancelled", "rejected", "completed", "no_show"];
 const CANCEL_PATHS = {
   reservation: (id) => `/sales/my/reservations/${id}/cancel`,
@@ -37,6 +38,8 @@ function paymentTarget(type, record) {
         ? record.vehicle_label
         : record.items.map((i) => `${i.quantity}× ${i.part_name}`).join(", "),
     amountDue: record.amount_due,
+    balance: record.balance ?? record.amount_due,
+    paymentFor: record.payment_for || "full",
     method: type === "reservation" ? record.preferred_payment_method : record.payment_method,
   };
 }
@@ -131,7 +134,7 @@ export function MyBookingsPage() {
       const [type, id] = (params.get("pay") || "").split(":");
       if (!loaded || !id) return;
       const record = (type === "reservation" ? loaded.reservations : loaded.orders).find((r) => r.id === id);
-      if (record && ["unpaid", "rejected"].includes(record.payment_status) && !CLOSED.includes(record.status)) {
+      if (record && PAYABLE.includes(record.payment_status) && !CLOSED.includes(record.status)) {
         openPayment(loaded, type, record);
       }
       setParams({ tab }, { replace: true });
@@ -191,7 +194,7 @@ export function MyBookingsPage() {
   };
   const toPay = data
     ? [...data.reservations, ...data.orders].filter(
-        (r) => ["unpaid", "rejected"].includes(r.payment_status) && !CLOSED.includes(r.status)
+        (r) => PAYABLE.includes(r.payment_status) && !CLOSED.includes(r.status)
       )
     : [];
 
@@ -203,7 +206,7 @@ export function MyBookingsPage() {
           {toPay.length > 0
             ? `${toPay.length} ${toPay.length === 1 ? "item is" : "items are"} waiting for payment, ${peso(
                 toPay.reduce((sum, r) => sum + Number(r.amount_due), 0)
-              )} in total.`
+              )} due now.`
             : "Follow your vehicles, parts, payments, and appointments."}
         </p>
       </div>

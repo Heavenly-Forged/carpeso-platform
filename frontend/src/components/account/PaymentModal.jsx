@@ -69,7 +69,10 @@ export function PaymentModal({ target, editing, previous, onClose, onSubmitted }
   }, []);
 
   const channel = guide?.channels.find((c) => c.method === method);
-  const differs = Number(amount) > 0 && Number(amount) !== Number(target.amountDue);
+  const isFee = target.paymentFor === "reservation_fee";
+  const afterThis = Number(target.balance) - Number(target.amountDue);
+  // Paying everything that is left in one go is fine too
+  const differs = Number(amount) > 0 && ![Number(target.amountDue), Number(target.balance)].includes(Number(amount));
 
   function pickFile(e) {
     const picked = e.target.files?.[0];
@@ -183,10 +186,16 @@ export function PaymentModal({ target, editing, previous, onClose, onSubmitted }
         <div className="space-y-4">
           <div className="rounded-xl bg-[#D71920]/10 border border-[#D71920]/40 px-4 py-2">
             <CopyRow
-              label="Exact amount due"
+              label={isFee ? "Reservation fee due now" : target.paymentFor === "balance" ? "Remaining balance due" : "Exact amount due"}
               value={peso(target.amountDue)}
               copyValue={String(Number(target.amountDue))}
             />
+            {isFee && (
+              <p className="pb-2 text-zinc-300 leading-relaxed">
+                This holds the vehicle for you and counts toward its price. The remaining {peso(afterThis)} is due
+                before the vehicle is released.
+              </p>
+            )}
           </div>
 
           <div>

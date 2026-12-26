@@ -267,6 +267,11 @@ export function VehicleDetailPage() {
                 Unit Price: PHP {Number(vehicle.price).toLocaleString()} · Reservation Hold Fee:{" "}
                 <span className="text-[#D71920] font-bold">PHP 10,000</span>
               </div>
+              <p className="text-zinc-300 mt-2 leading-relaxed">
+                Pay the fee to hold this vehicle. It counts toward the price, so PHP{" "}
+                {Math.max(Number(vehicle.price) - 10000, 0).toLocaleString()} will remain, due before the vehicle is
+                released to you.
+              </p>
             </div>
 
             <form onSubmit={handleReserveSubmit} className="space-y-4">

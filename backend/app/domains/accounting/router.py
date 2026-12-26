@@ -177,7 +177,9 @@ def get_payment_instructions(
 
     policy = os.getenv(
         "CARPESO_PAYMENT_POLICY",
-        "Full transaction amount is due unless an official written arrangement is approved by CARPESO Showroom Accounting.",
+        "Vehicles: the reservation fee holds the unit and counts toward its price. The balance must be paid and verified "
+        "before release. Parts orders are paid in full. Any other arrangement needs written approval from CARPESO "
+        "Showroom Accounting.",
     ).strip()
 
     return {

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Download, Pencil, Receipt } from "lucide-react";
-import { PAYMENT_METHODS, formatDate, formatDateTime, peso } from "../../utils/format";
+import { PAYMENT_FOR, PAYMENT_METHODS, formatDate, formatDateTime, peso } from "../../utils/format";
 import { downloadInvoicePdf } from "../../utils/invoicePdf";
 import { Modal } from "../Modal";
 import { ProofPreview } from "../ProofPreview";
@@ -29,7 +29,10 @@ export function PaymentsPanel({ payments, invoices, onEdit }) {
               </div>
               <StatusBadge status={p.status} />
             </div>
-            <div className="font-mono text-base font-bold mt-2">{peso(p.amount)}</div>
+            <div className="font-mono text-base font-bold mt-2">
+              {peso(p.amount)}{" "}
+              <span className="font-sans text-xs font-medium text-zinc-400">{PAYMENT_FOR[p.payment_for]}</span>
+            </div>
             <div className="text-xs text-zinc-400 mt-0.5 break-words">
               {PAYMENT_METHODS[p.payment_method]} · Ref {p.reference_number} · Sent {formatDateTime(p.created_at)}
             </div>

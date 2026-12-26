@@ -6,7 +6,7 @@ from decimal import Decimal
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.domains.accounting.summary import PaymentSummary, payment_summaries, payment_summary
+from app.domains.accounting.summary import PaymentSummary, payment_summaries, payment_summary, require_paid_before_release
 from app.domains.audit.service import record_audit_log
 from app.domains.catalog.models import InventoryMovement, Part
 from app.domains.orders.models import PartOrder, PartOrderItem, PurchaseProgressStage
@@ -90,7 +90,7 @@ def serialize_order(o: PartOrder, payment: PaymentSummary) -> PartOrderOut:
         payment_method=o.payment_method,
         total_amount=o.total_amount,
         payment_status=payment.status,
-        amount_due=payment.amount_due(o.total_amount),
+        amount_due=payment.amount_due,
         customer_notes=o.customer_notes,
         staff_notes=o.staff_notes,
         items=[
@@ -474,6 +474,9 @@ def manage_update_progress_stage(
             {"payments:verify", "progress:update_sales"} & user_perms
         ):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Requires payments:verify")
+
+    if stage.stage_key == "unit_released" and stage.reservation_id and payload.status != "pending":
+        require_paid_before_release(db, stage.reservation_id)
 
     before = {"status": stage.status, "notes": stage.notes}
     stage.status = payload.status

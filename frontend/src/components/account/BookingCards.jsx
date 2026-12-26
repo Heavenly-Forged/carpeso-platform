@@ -5,6 +5,10 @@ import { PAYMENT_METHODS, formatDate, formatDateTime, humanize, peso } from "../
 import { ProgressTracker } from "../ProgressTracker";
 import { StatusBadge } from "../StatusBadge";
 
+const PAY_LABELS = {
+  reservation_fee: (amount) => `Pay ${amount} reservation fee`,
+  balance: (amount) => `Pay ${amount} balance`,
+};
 const PRIMARY =
   "inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#D71920] hover:bg-[#b8141a] text-xs font-semibold text-white transition cursor-pointer";
 const SECONDARY =
@@ -52,7 +56,8 @@ function Progress({ stages }) {
 }
 
 function Actions({ record, payment, canPay, onPay, onEditPayment, onCancel, cancelLabel }) {
-  const paid = record.payment_status === "verified";
+  // Anything already paid has to be refunded by staff, so customers cannot cancel on their own
+  const paid = record.payment_status === "verified" || Number(record.amount_paid) > 0;
   const canCancel = !paid && ["pending", "confirmed"].includes(record.status);
   if (!canPay && !canCancel) return null;
   return (
@@ -77,7 +82,7 @@ function Actions({ record, payment, canPay, onPay, onEditPayment, onCancel, canc
           ) : (
             <button type="button" onClick={onPay} className={PRIMARY}>
               <CreditCard className="w-3.5 h-3.5" />
-              {record.payment_status === "rejected" ? "Resubmit payment proof" : `Pay ${peso(record.amount_due)}`}
+              {record.payment_status === "rejected" ? "Resubmit payment proof" : PAY_LABELS[record.payment_for]?.(peso(record.amount_due)) || `Pay ${peso(record.amount_due)}`}
             </button>
           ))}
         {canCancel && (
@@ -123,6 +128,8 @@ export function ReservationCard({ reservation: r, ...actions }) {
         <Fact label="Reservation no."><span className="font-mono">{r.reference_code}</span></Fact>
         <Fact label="Reserved on">{formatDate(r.created_at)}</Fact>
         <Fact label="Payment method">{PAYMENT_METHODS[r.preferred_payment_method] || humanize(r.preferred_payment_method)}</Fact>
+        <Fact label="Paid so far">{peso(r.amount_paid)}</Fact>
+        <Fact label="Remaining balance">{closed ? "None" : peso(r.balance)}</Fact>
         <Fact label="Sales advisor">{r.assignee_name || "To be assigned"}</Fact>
         {r.sales_notes && <div className="col-span-2"><Fact label="Note from Sales">{r.sales_notes}</Fact></div>}
       </dl>
