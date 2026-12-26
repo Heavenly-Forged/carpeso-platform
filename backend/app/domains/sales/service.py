@@ -6,7 +6,12 @@ from decimal import Decimal
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, joinedload
 
-from app.domains.accounting.summary import PaymentSummary, payment_summaries, payment_summary
+from app.domains.accounting.summary import (
+    PaymentSummary,
+    payment_summaries,
+    payment_summary,
+    require_paid_before_release,
+)
 from app.domains.audit.service import record_audit_log
 from app.domains.catalog.models import InventoryMovement, Vehicle
 from app.domains.orders.models import PurchaseProgressStage
@@ -84,7 +89,10 @@ def serialize_reservation(
         status=r.status,
         reservation_fee=r.reservation_fee,
         payment_status=payment.status,
-        amount_due=payment.amount_due(price),
+        payment_for=payment.payment_for,
+        amount_paid=payment.amount_paid,
+        amount_due=payment.amount_due,
+        balance=payment.balance,
         progress_stages=[serialize_stage(s) for s in stages],
         preferred_payment_method=r.preferred_payment_method,
         customer_notes=r.customer_notes,
@@ -298,10 +306,10 @@ def cancel_customer_reservation(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your reservation")
     if r.status not in {"pending", "confirmed"}:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot cancel this reservation")
-    if payment_summary(db, "reservation", r.id).status == "verified":
+    if payment_summary(db, "reservation", r.id).amount_paid > 0:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This reservation is already paid. Please contact CARPESO to cancel it and arrange a refund.",
+            detail="You have already paid for this reservation. Please contact CARPESO to cancel it and arrange a refund.",
         )
 
     prev = r.status
@@ -387,6 +395,8 @@ def manage_update_reservation(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"This reservation is already {r.status} and cannot be changed",
             )
+        if payload.status == "completed":
+            require_paid_before_release(db, r.id)
         r.status = payload.status
         if payload.status == "completed":
             for stage in ensure_reservation_stages(db, [r.id])[r.id]:

@@ -6,7 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import { StatusBadge } from "../components/StatusBadge";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useRefreshOnFocus } from "../hooks/useRefreshOnFocus";
-import { PAYMENT_METHODS, formatDate } from "../utils/format";
+import { PAYMENT_METHODS, formatDate, peso } from "../utils/format";
 import { ReportModal } from "../components/ReportModal";
 
 export function SalesManagePage() {
@@ -160,6 +160,11 @@ export function SalesManagePage() {
                       <div className="text-[11px] text-zinc-500 mt-1">
                         {PAYMENT_METHODS[r.preferred_payment_method]}
                       </div>
+                      {["pending", "confirmed"].includes(r.status) && Number(r.balance) > 0 && (
+                        <div className="text-[11px] text-zinc-500">
+                          Paid {peso(r.amount_paid)}, {peso(r.balance)} left
+                        </div>
+                      )}
                     </div>
                   </td>
                   <td className="py-3 px-4"><StatusBadge status={r.status} variant="light" /></td>
@@ -183,13 +188,27 @@ export function SalesManagePage() {
                       </>
                     )}
                     {r.status === "confirmed" && (
-                      <button
-                        type="button"
-                        onClick={() => updateReservationStatus(r.id, "completed")}
-                        className="px-2.5 py-1 rounded bg-zinc-900 text-white text-[11px] font-semibold cursor-pointer"
-                      >
-                        Mark Released
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={r.payment_status !== "verified"}
+                          title={r.payment_status === "verified" ? undefined : "Available once Accounting verifies the full price"}
+                          onClick={() => updateReservationStatus(r.id, "completed")}
+                          className="px-2.5 py-1 rounded bg-zinc-900 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          Mark Released
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setClosing({ kind: "reservations", id: r.id, status: "cancelled", name: `${r.reference_code}, ${r.vehicle_label}`, verb: "Cancel", noun: "reservation", paid: Number(r.amount_paid) })}
+                          className="px-2.5 py-1 rounded bg-[#D71920] text-white text-[11px] font-semibold cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        {r.payment_status !== "verified" && (
+                          <div className="text-[11px] text-zinc-500 mt-1">Release needs full payment</div>
+                        )}
+                      </>
                     )}
                   </td>
                 </tr>
@@ -269,7 +288,7 @@ export function SalesManagePage() {
         title={`${closing?.verb} this ${closing?.noun}?`}
         message={`${closing?.name}. ${
           closing?.kind === "reservations" ? "The unit becomes available to other customers. " : ""
-        }The customer will see this change, and it cannot be undone.`}
+        }${closing?.paid ? `The customer has paid ${peso(closing.paid)}, so arrange a refund. ` : ""}The customer will see this change, and it cannot be undone.`}
         confirmLabel={`Yes, ${closing?.verb.toLowerCase()}`}
         cancelLabel="Go back"
         onConfirm={() => {

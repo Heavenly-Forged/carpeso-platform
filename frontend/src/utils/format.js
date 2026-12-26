@@ -29,6 +29,8 @@ export function localDateString(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+export const PAYMENT_FOR = { reservation_fee: "Reservation fee", balance: "Balance", full: "Full payment" };
+
 export const PAYMENT_METHODS = {
   bank_transfer: "Bank Transfer",
   gcash: "GCash",

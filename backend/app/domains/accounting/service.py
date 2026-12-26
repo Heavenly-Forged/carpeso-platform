@@ -19,7 +19,7 @@ from app.domains.accounting.schemas import (
     PaymentSubmitRequest,
     ProofFileOut,
 )
-from app.domains.accounting.summary import payment_summary
+from app.domains.accounting.summary import ZERO, next_reservation_payment, payment_summary
 from app.core.dependencies import get_user_permission_codes
 from app.domains.audit.service import record_audit_log
 from app.domains.files.models import StoredFile
@@ -54,21 +54,57 @@ def serialize_proof_file(f: StoredFile) -> ProofFileOut:
     return ProofFileOut(id=f.id, filename=f.filename, content_type=f.content_type, size_bytes=f.size_bytes)
 
 
-def serialize_payment(p: PaymentSubmission) -> PaymentSubmissionOut:
+def serialize_payments(db: Session, rows: list[PaymentSubmission]) -> list[PaymentSubmissionOut]:
+    reservation_ids = {p.reservation_id for p in rows if p.reservation_id}
+    verified = (
+        db.query(PaymentSubmission.reservation_id, PaymentSubmission.amount, PaymentSubmission.verified_at)
+        .filter(PaymentSubmission.reservation_id.in_(reservation_ids), PaymentSubmission.status == "verified")
+        .all()
+        if reservation_ids
+        else []
+    )
+
+    def paid_before(p: PaymentSubmission) -> Decimal:
+        # A reviewed payment keeps showing what was due when it was reviewed
+        return sum(
+            (
+                amount
+                for reservation_id, amount, verified_at in verified
+                if reservation_id == p.reservation_id
+                and (p.status == "pending" or (verified_at and p.verified_at and verified_at < p.verified_at))
+            ),
+            ZERO,
+        )
+
+    return [_serialize_payment(p, paid_before(p)) for p in rows]
+
+
+def serialize_payment(db: Session, p: PaymentSubmission) -> PaymentSubmissionOut:
+    return serialize_payments(db, [p])[0]
+
+
+def _serialize_payment(p: PaymentSubmission, paid_before: Decimal) -> PaymentSubmissionOut:
     cust_user = p.customer.user if p.customer else None
     target_code, target_label, target_status, expected_amount = "", "", None, None
+    payment_for, remaining_total = "full", None
     if p.target_type == "reservation" and p.reservation:
         vehicle = p.reservation.vehicle
         target_code = p.reservation.reference_code
         target_status = p.reservation.status
         if vehicle:
             target_label = f"{vehicle.year} {vehicle.brand} {vehicle.model}"
-            expected_amount = vehicle.price
+            payment_for, expected_amount = next_reservation_payment(
+                vehicle.price, p.reservation.reservation_fee, paid_before
+            )
+            remaining_total = max(vehicle.price - paid_before, ZERO)
+            if payment_for == "reservation_fee" and p.amount >= remaining_total:
+                # The customer paid the whole price in one go
+                payment_for, expected_amount = "full", remaining_total
     elif p.target_type == "part_order" and p.part_order:
         target_code = p.part_order.order_number
         target_status = p.part_order.status
         target_label = ", ".join(f"{i.quantity}x {i.part_name}" for i in p.part_order.items)
-        expected_amount = p.part_order.total_amount
+        expected_amount = remaining_total = p.part_order.total_amount
 
     return PaymentSubmissionOut(
         id=p.id,
@@ -79,7 +115,9 @@ def serialize_payment(p: PaymentSubmission) -> PaymentSubmissionOut:
         target_code=target_code,
         target_label=target_label,
         target_status=target_status,
+        payment_for=payment_for,
         expected_amount=expected_amount,
+        remaining_total=remaining_total,
         customer_id=p.customer_id,
         customer_name=cust_user.full_name if cust_user else "Unknown Customer",
         customer_email=cust_user.email if cust_user else "",
@@ -250,7 +288,7 @@ def update_customer_payment(
         ip_address=ip_address,
     )
     db.commit()
-    return serialize_payment(_load_payment(db, p.id))
+    return serialize_payment(db, _load_payment(db, p.id))
 
 
 def submit_customer_payment(
@@ -292,7 +330,7 @@ def submit_customer_payment(
     if current.status == "verified":
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="A verified payment already exists for this transaction. Contact Accounting for adjustments.",
+            detail="This transaction is already fully paid. Contact Accounting for adjustments.",
         )
 
     _check_payment_details(db, payload, user)
@@ -327,7 +365,7 @@ def submit_customer_payment(
         ip_address=ip_address,
     )
     db.commit()
-    return serialize_payment(_load_payment(db, payment.id))
+    return serialize_payment(db, _load_payment(db, payment.id))
 
 
 def list_customer_accounting(db: Session, user: User) -> dict:
@@ -352,7 +390,7 @@ def list_customer_accounting(db: Session, user: User) -> dict:
         .all()
     )
     return {
-        "payments": [serialize_payment(p) for p in payments],
+        "payments": serialize_payments(db, payments),
         "invoices": [serialize_invoice(inv) for inv in invoices],
     }
 
@@ -362,7 +400,7 @@ def manage_list_payments(db: Session, status_filter: str | None = None) -> list[
     if status_filter:
         query = query.filter(PaymentSubmission.status == status_filter)
     rows = query.order_by(PaymentSubmission.created_at.desc()).all()
-    return [serialize_payment(p) for p in rows]
+    return serialize_payments(db, rows)
 
 
 def manage_review_payment(
@@ -399,7 +437,7 @@ def manage_review_payment(
         if target is not None and payment_summary(db, p.target_type, target.id).status == "verified":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Another payment is already verified for this transaction",
+                detail="This transaction is already fully paid",
             )
 
     p.status = payload.status
@@ -458,8 +496,14 @@ def manage_review_payment(
                 .first()
             )
             if stage:
-                stage.status = "completed"
-                stage.notes = f"Verified via {inv_number} (Ref: {p.reference_number})"
+                db.flush()  # include this payment in the summary
+                summary = payment_summary(db, "reservation", p.reservation_id)
+                if summary.status == "verified":
+                    stage.status = "completed"
+                    stage.notes = f"Fully paid. Last payment verified via {inv_number} (Ref: {p.reference_number})"
+                else:
+                    stage.status = "in_progress"
+                    stage.notes = f"PHP {summary.amount_paid:,.2f} verified, PHP {summary.balance:,.2f} balance remaining"
                 stage.updated_by = actor.id
             if p.reservation and p.reservation.status == "pending":
                 p.reservation.status = "confirmed"
@@ -490,7 +534,7 @@ def manage_review_payment(
         ip_address=ip_address,
     )
     db.commit()
-    return serialize_payment(_load_payment(db, p.id))
+    return serialize_payment(db, _load_payment(db, p.id))
 
 
 def manage_list_invoices(db: Session) -> list[InvoiceOut]:
