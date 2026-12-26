@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { FileSpreadsheet } from "lucide-react";
 import { apiRequest } from "../services/api";
 import { useAuth } from "../context/AuthContext";
@@ -31,7 +31,7 @@ export function SalesManagePage() {
   }, []);
 
   async function updateReservationStatus(id, status) {
-    await apiRequest(`/sales/manage/reservations/${id}/status`, {
+    await apiRequest(`/sales/manage/reservations/${id}`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
     });
@@ -39,7 +39,7 @@ export function SalesManagePage() {
   }
 
   async function updateAppointmentStatus(id, status) {
-    await apiRequest(`/sales/manage/appointments/${id}/status`, {
+    await apiRequest(`/sales/manage/appointments/${id}`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
     });
