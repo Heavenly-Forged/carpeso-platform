@@ -109,3 +109,18 @@ def authenticate_user(db: Session, email: str, password: str, ip_address: str | 
     )
     db.commit()
     return user
+
+
+def update_user_profile(db, user, full_name=None, phone=None, address=None, avatar_url=None):
+    if full_name is not None and hasattr(user, "full_name"):
+        user.full_name = full_name.strip()
+    if phone is not None and hasattr(user, "phone"):
+        user.phone = phone.strip() or None
+    if address is not None and hasattr(user, "address"):
+        user.address = address.strip() or None
+    if avatar_url is not None and hasattr(user, "avatar_url"):
+        user.avatar_url = avatar_url.strip() or None
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user

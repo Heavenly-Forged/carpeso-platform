@@ -44,10 +44,16 @@ export function AccountingManagePage() {
   }, [hasPermission]);
 
   async function handleVerifyPayment(id, status) {
+    let rejection_reason = null;
+    if (status === "rejected") {
+      const reason = window.prompt("Optional rejection reason for the customer (e.g., mismatched reference or unclear receipt):");
+      if (reason === null) return;
+      rejection_reason = reason.trim() || null;
+    }
     try {
       await apiRequest(`/accounting/manage/payments/${id}/verify`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, ...(rejection_reason ? { rejection_reason, review_notes: rejection_reason } : {}) }),
       });
       setBanner({
         type: "success",

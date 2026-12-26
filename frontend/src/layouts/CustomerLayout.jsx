@@ -27,6 +27,9 @@ export function CustomerLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [sessionEndedBanner, setSessionEndedBanner] = useState(false);
+  if (user && sessionEndedBanner) setSessionEndedBanner(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Close mobile drawer automatically on route or hash change
@@ -353,6 +356,25 @@ export function CustomerLayout() {
         </div>
       )}
 
+            {loggingOut && (
+        <div className="fixed inset-0 z-[100] bg-[#0B0B0D]/95 backdrop-blur-md text-white flex flex-col items-center justify-center gap-3 animate-fade-in">
+          <div className="w-9 h-9 rounded-full border-2 border-[#D71920] border-t-transparent animate-spin" />
+          <div className="font-display text-base font-bold tracking-wide">Signing Out</div>
+          <p className="text-xs text-zinc-400">Your session has ended. Returning to public showroom...</p>
+        </div>
+      )}
+      {sessionEndedBanner && !user && (
+        <div className="bg-zinc-900 border-b border-white/10 text-zinc-200 text-xs px-4 py-2.5 flex items-center justify-between gap-3 animate-fade-in">
+          <span>Your session has ended. You are now viewing the public CARPESO showroom.</span>
+          <button
+            type="button"
+            onClick={() => setSessionEndedBanner(false)}
+            className="text-zinc-400 hover:text-white underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       <CartDrawer />
 
       <ConfirmDialog
@@ -367,7 +389,9 @@ export function CustomerLayout() {
       />
 
       <main className="flex-1">
-        <Outlet />
+        <div key={location.pathname} className="animate-page-enter">
+          <Outlet />
+        </div>
       </main>
 
       <footer className="bg-[#09090B] border-t border-white/10 py-10 px-4 text-xs text-zinc-500">

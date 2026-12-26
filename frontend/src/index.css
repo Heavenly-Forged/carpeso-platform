@@ -54,3 +54,67 @@
     color: black !important;
   }
 }
+
+
+/* CARPESO MOTION & RESPONSIVE SYSTEM */
+@keyframes carpesoPageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes carpesoFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes carpesoScaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes carpesoSlideLeft {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes carpesoSlideRight {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+.animate-page-enter {
+  animation: carpesoPageEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-fade-in {
+  animation: carpesoFadeIn 0.2s ease-out both;
+}
+
+.animate-scale-in {
+  animation: carpesoScaleIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-slide-left {
+  animation: carpesoSlideLeft 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-slide-right {
+  animation: carpesoSlideRight 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Ensure Management Portal tables never blow out mobile/tablet viewports */
+.manage-shell table {
+  min-width: 640px;
+}

@@ -13,7 +13,9 @@ class PaymentSubmitRequest(BaseModel):
     amount: Decimal = Field(..., gt=0)
     payment_method: str = Field(default="bank_transfer", pattern="^(bank_transfer|gcash|cash|financing)$")
     proof_url: str | None = None
+    payment_date: str | None = None
     notes: str | None = None
+    rejection_reason: str | None = None
 
 
 class PaymentReviewRequest(BaseModel):

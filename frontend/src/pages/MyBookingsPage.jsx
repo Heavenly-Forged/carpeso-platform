@@ -18,6 +18,19 @@ export function MyBookingsPage() {
   const [banner, setBanner] = useState({ type: "", text: "" });
 
   const [payModal, setPayModal] = useState(null);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [payStep, setPayStep] = useState(1);
+  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [instructions, setInstructions] = useState(null);
+  const [detailItem, setDetailItem] = useState(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileForm, setProfileForm] = useState({ full_name: "", phone: "", address: "" });
+  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMsg, setProfileMsg] = useState({ type: "", text: "" });
+  const [pwdForm, setPwdForm] = useState({ current_password: "", new_password: "", confirm_password: "" });
+  const [pwdSaving, setPwdSaving] = useState(false);
   const [amount, setAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("bank_transfer");
   const [transactionRef, setTransactionRef] = useState("");
@@ -35,6 +48,7 @@ export function MyBookingsPage() {
       apiRequest("/sales/my"),
       apiRequest("/orders/my"),
       apiRequest("/accounting/my"),
+      apiRequest("/accounting/payment-instructions").catch(() => null),
     ]);
 
     if (salesRes.status === "fulfilled") {
@@ -127,7 +141,87 @@ export function MyBookingsPage() {
     setPaymentMethod("bank_transfer");
     setTransactionRef("");
     setProofUrl("");
+    setPayStep(1);
+    setPaymentDate(new Date().toISOString().split("T")[0]);
     setPayNotes("");
+  }
+
+  function openProfileModal() {
+    setProfileForm({
+      full_name: user?.full_name || "",
+      phone: user?.phone || "",
+      address: user?.address || "",
+    });
+    setPwdForm({ current_password: "", new_password: "", confirm_password: "" });
+    setProfileMsg({ type: "", text: "" });
+    setProfileOpen(true);
+  }
+
+  async function handleProfileSave(e) {
+    e.preventDefault();
+    setProfileSaving(true);
+    setProfileMsg({ type: "", text: "" });
+    try {
+      await apiRequest("/auth/me", {
+        method: "PATCH",
+        body: JSON.stringify({
+          full_name: profileForm.full_name.trim(),
+          phone: profileForm.phone.trim() || null,
+          address: profileForm.address.trim() || null,
+        }),
+      });
+      setProfileMsg({ type: "success", text: "Profile updated across your account." });
+      await loadAll();
+    } catch (err) {
+      setProfileMsg({ type: "error", text: err.message });
+    } finally {
+      setProfileSaving(false);
+    }
+  }
+
+  async function handlePasswordChange(e) {
+    e.preventDefault();
+    if (pwdForm.new_password.length < 8) {
+      setProfileMsg({ type: "error", text: "New password must be at least 8 characters." });
+      return;
+    }
+    if (pwdForm.new_password !== pwdForm.confirm_password) {
+      setProfileMsg({ type: "error", text: "New password and confirmation do not match." });
+      return;
+    }
+    setPwdSaving(true);
+    setProfileMsg({ type: "", text: "" });
+    try {
+      await apiRequest("/auth/change-password", {
+        method: "POST",
+        body: JSON.stringify({
+          current_password: pwdForm.current_password,
+          new_password: pwdForm.new_password,
+        }),
+      });
+      setPwdForm({ current_password: "", new_password: "", confirm_password: "" });
+      setProfileMsg({ type: "success", text: "Password changed successfully." });
+    } catch (err) {
+      setProfileMsg({ type: "error", text: err.message });
+    } finally {
+      setPwdSaving(false);
+    }
+  }
+
+  async function handleConfirmCancel() {
+    if (!cancelTarget || cancelling) return;
+    setCancelling(true);
+    try {
+      if (cancelTarget.kind === "reservation") {
+        await cancelReservation(cancelTarget.id);
+      } else {
+        await apiRequest(`/orders/my/part-orders/${cancelTarget.id}/cancel`, { method: "POST" });
+        await loadAll();
+      }
+      setCancelTarget(null);
+    } finally {
+      setCancelling(false);
+    }
   }
 
   async function submitPaymentProof(e) {
@@ -179,7 +273,7 @@ export function MyBookingsPage() {
 
         {/* Quick Section Jump Pills */}
         <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
-          <a href="#profile" className="px-3 py-1.5 rounded-lg bg-[#16161A] border border-white/10 text-zinc-300 hover:text-white">
+          <a href="#profile" onClick={(e) => { e.preventDefault(); openProfileModal(); }} className="px-3 py-1.5 rounded-lg bg-[#16161A] border border-white/10 text-zinc-300 hover:text-white">
             Profile
           </a>
           <a href="#reservations" className="px-3 py-1.5 rounded-lg bg-[#16161A] border border-white/10 text-zinc-300 hover:text-white">
