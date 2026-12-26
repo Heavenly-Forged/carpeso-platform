@@ -129,11 +129,12 @@ export function MyBookingsPage() {
         method: "POST",
         body: JSON.stringify({
           target_type: payModal.targetType,
-          target_id: payModal.targetId,
+          reservation_id: payModal.targetType === "reservation" ? payModal.targetId : null,
+          part_order_id: payModal.targetType === "part_order" ? payModal.targetId : null,
+          reference_number: transactionRef.trim(),
           amount: Number(amount),
           payment_method: paymentMethod,
-          transaction_reference: transactionRef.trim(),
-          proof_image_url: proofUrl.trim() || null,
+          proof_url: proofUrl.trim() || null,
           notes: payNotes.trim() || null,
         }),
       });
@@ -285,7 +286,7 @@ export function MyBookingsPage() {
                           type="button"
                           onClick={() =>
                             openPaymentModal({
-                              targetType: "vehicle_reservation",
+                              targetType: "reservation",
                               targetId: r.id,
                               targetLabel: `${r.reference_code} — ${r.vehicle_title}`,
                               defaultAmount: Number(r.vehicle_price),
