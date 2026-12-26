@@ -17,5 +17,17 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    @property
+    def frontend_origins(self) -> list[str]:
+        """FRONTEND_URL may hold several comma-separated origins."""
+        return [o.strip().rstrip("/") for o in self.FRONTEND_URL.split(",") if o.strip()]
+
+    @property
+    def cross_site_cookies(self) -> bool:
+        """True when deployed: the frontend and API live on different HTTPS sites."""
+        return self.ENVIRONMENT == "production" or any(
+            o.startswith("https://") for o in self.frontend_origins
+        )
+
 
 settings = Settings()

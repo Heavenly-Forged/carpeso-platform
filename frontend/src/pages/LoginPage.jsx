@@ -1,12 +1,13 @@
-﻿import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { ArrowLeft, Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { BrandLogo } from "../components/BrandLogo";
 
 export function LoginPage() {
-  const { login } = useAuth();
-  const navigate = useNavigate();
+  const { login, user } = useAuth();
+  const { state } = useLocation();
+  const from = state?.from || "";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -19,21 +20,22 @@ export function LoginPage() {
     setError("");
     setSubmitting(true);
     try {
-      const user = await login(email.trim(), password);
-      if (user.user_type === "employee") {
-        navigate("/manage", { replace: true });
-      } else {
-        navigate("/", { replace: true });
-      }
+      await login(email.trim(), password);
     } catch (err) {
       setError(err.message);
-    } finally {
       setSubmitting(false);
     }
   }
 
+  // Runs after signing in, and for anyone who opens this page already signed in
+  if (user) {
+    const home = user.user_type === "employee" ? "/manage" : "/";
+    const fromFitsPortal = from && from.startsWith("/manage") === (user.user_type === "employee");
+    return <Navigate to={fromFitsPortal ? from : home} replace />;
+  }
+
   return (
-    <div className="min-h-screen bg-[#0D0D0F] text-white grid lg:grid-cols-12">
+    <div className="min-h-screen bg-[#0D0D0F] text-white grid lg:grid-cols-12 animate-page-enter">
       {/* Left Brand Showcase Panel */}
       <div className="hidden lg:flex lg:col-span-5 bg-[#131317] border-r border-white/10 p-12 flex-col justify-between relative overflow-hidden">
         <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#D71920] via-[#D71920]/60 to-transparent" />
@@ -88,6 +90,12 @@ export function LoginPage() {
               Enter your credentials to access your CARPESO account.
             </p>
           </div>
+
+          {from && !error && (
+            <div className="p-3.5 rounded-lg bg-white/5 border border-white/15 text-xs text-zinc-300">
+              Please sign in to continue where you left off.
+            </div>
+          )}
 
           {error && (
             <div
@@ -157,7 +165,7 @@ export function LoginPage() {
 
           <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-zinc-400">
             <span>New to CARPESO?</span>
-            <Link to="/register" className="font-semibold text-white hover:text-[#D71920] transition">
+            <Link to="/register" state={state} className="font-semibold text-white hover:text-[#D71920] transition">
               Create a customer account →
             </Link>
           </div>

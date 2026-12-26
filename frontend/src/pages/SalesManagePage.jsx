@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
-import { FileSpreadsheet } from "lucide-react";
+import { FileSpreadsheet, X } from "lucide-react";
 import { apiRequest } from "../services/api";
+import { ResponsiveTable } from "../components/ResponsiveTable";
 import { useAuth } from "../context/AuthContext";
+import { StatusBadge } from "../components/StatusBadge";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { useRefreshOnFocus } from "../hooks/useRefreshOnFocus";
+import { PAYMENT_METHODS, formatDate } from "../utils/format";
 import { ReportModal } from "../components/ReportModal";
 
 export function SalesManagePage() {
@@ -12,15 +17,19 @@ export function SalesManagePage() {
   const [loading, setLoading] = useState(true);
   const [reportOpen, setReportOpen] = useState(false);
 
+  const [banner, setBanner] = useState({ type: "", text: "" });
+  const [closing, setClosing] = useState(null);
+
   async function loadAll() {
-    setLoading(true);
     try {
       const [resData, appData] = await Promise.all([
-        apiRequest("/sales/manage/reservations"),
-        apiRequest("/sales/manage/appointments"),
+        hasPermission("reservations:manage") ? apiRequest("/sales/manage/reservations") : [],
+        hasPermission("appointments:manage") ? apiRequest("/sales/manage/appointments") : [],
       ]);
       setReservations(resData);
       setAppointments(appData);
+    } catch (err) {
+      setBanner({ type: "error", text: err.message });
     } finally {
       setLoading(false);
     }
@@ -28,23 +37,23 @@ export function SalesManagePage() {
 
   useEffect(() => {
     loadAll();
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useRefreshOnFocus(loadAll);
 
-  async function updateReservationStatus(id, status) {
-    await apiRequest(`/sales/manage/reservations/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-    });
+  async function updateStatus(kind, id, status) {
+    try {
+      const updated = await apiRequest(`/sales/manage/${kind}/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      setBanner({ type: "success", text: `${updated.reference_code} is now ${status}.` });
+    } catch (err) {
+      setBanner({ type: "error", text: err.message });
+    }
     loadAll();
   }
-
-  async function updateAppointmentStatus(id, status) {
-    await apiRequest(`/sales/manage/appointments/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-    });
-    loadAll();
-  }
+  const updateReservationStatus = (id, status) => updateStatus("reservations", id, status);
+  const updateAppointmentStatus = (id, status) => updateStatus("appointments", id, status);
 
   return (
     <div className="space-y-6">
@@ -70,7 +79,23 @@ export function SalesManagePage() {
         )}
       </div>
 
-      <div className="flex gap-2">
+      {banner.text && (
+        <div
+          role="status"
+          className={`p-3.5 rounded-lg text-xs border flex justify-between items-center ${
+            banner.type === "error"
+              ? "bg-red-50 border-red-300 text-red-800"
+              : "bg-emerald-50 border-emerald-300 text-emerald-900"
+          }`}
+        >
+          <span>{banner.text}</span>
+          <button type="button" aria-label="Dismiss" onClick={() => setBanner({ type: "", text: "" })} className="cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={() => setTab("reservations")}
@@ -99,13 +124,14 @@ export function SalesManagePage() {
         <div className="py-12 text-center text-xs text-zinc-500">Loading sales queues...</div>
       ) : tab === "reservations" ? (
         <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <ResponsiveTable>
             <thead>
               <tr className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                 <th className="py-3 px-4">Ref #</th>
                 <th className="py-3 px-4">Customer</th>
                 <th className="py-3 px-4">Vehicle</th>
-                <th className="py-3 px-4">Preferred Date</th>
+                <th className="py-3 px-4">Reserved On</th>
+                <th className="py-3 px-4">Payment</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
@@ -115,17 +141,28 @@ export function SalesManagePage() {
                 <tr key={r.id}>
                   <td className="py-3 px-4 font-mono font-bold text-[#D71920]">{r.reference_code}</td>
                   <td className="py-3 px-4">
+                    <div>
                     <div className="font-semibold">{r.customer_name}</div>
                     <div className="text-[11px] text-zinc-500">{r.customer_email}</div>
+                    {r.customer_phone && <div className="text-[11px] text-zinc-500">{r.customer_phone}</div>}
+                    </div>
                   </td>
                   <td className="py-3 px-4">
-                    <div className="font-semibold">{r.vehicle_title}</div>
+                    <div className="font-semibold">{r.vehicle_label}</div>
                     <div className="text-[11px] font-mono text-zinc-500">
                       PHP {Number(r.vehicle_price).toLocaleString()}
                     </div>
                   </td>
-                  <td className="py-3 px-4">{r.preferred_date || "—"}</td>
-                  <td className="py-3 px-4 uppercase font-semibold text-[11px]">{r.status}</td>
+                  <td className="py-3 px-4">{formatDate(r.created_at)}</td>
+                  <td className="py-3 px-4">
+                    <div>
+                      <StatusBadge payment status={r.payment_status} variant="light" />
+                      <div className="text-[11px] text-zinc-500 mt-1">
+                        {PAYMENT_METHODS[r.preferred_payment_method]}
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-3 px-4"><StatusBadge status={r.status} variant="light" /></td>
                   <td className="py-3 px-4 text-right space-x-1.5">
                     {r.status === "pending" && (
                       <>
@@ -138,7 +175,7 @@ export function SalesManagePage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => updateReservationStatus(r.id, "cancelled")}
+                          onClick={() => setClosing({ kind: "reservations", id: r.id, status: "rejected", name: `${r.reference_code}, ${r.vehicle_label}`, verb: "Reject", noun: "reservation" })}
                           className="px-2.5 py-1 rounded bg-[#D71920] text-white text-[11px] font-semibold cursor-pointer"
                         >
                           Reject
@@ -158,11 +195,11 @@ export function SalesManagePage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ResponsiveTable>
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-zinc-200 overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
+          <ResponsiveTable>
             <thead>
               <tr className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
                 <th className="py-3 px-4">Ref #</th>
@@ -178,15 +215,18 @@ export function SalesManagePage() {
                 <tr key={a.id}>
                   <td className="py-3 px-4 font-mono font-bold text-[#D71920]">{a.reference_code}</td>
                   <td className="py-3 px-4">
+                    <div>
                     <div className="font-semibold">{a.customer_name}</div>
                     <div className="text-[11px] text-zinc-500">{a.customer_email}</div>
+                    {a.customer_phone && <div className="text-[11px] text-zinc-500">{a.customer_phone}</div>}
+                    </div>
                   </td>
                   <td className="py-3 px-4">
-                    <div className="uppercase font-semibold">{a.appointment_type.replace("_", " ")}</div>
-                    <div className="text-[11px] text-zinc-500">{a.vehicle_title}</div>
+                    <div className="uppercase font-semibold">{a.appointment_type.replaceAll("_", " ")}</div>
+                    <div className="text-[11px] text-zinc-500">{a.vehicle_label}</div>
                   </td>
                   <td className="py-3 px-4">{new Date(a.scheduled_at).toLocaleString()}</td>
-                  <td className="py-3 px-4 uppercase font-semibold text-[11px]">{a.status}</td>
+                  <td className="py-3 px-4"><StatusBadge status={a.status} variant="light" /></td>
                   <td className="py-3 px-4 text-right space-x-1.5">
                     {a.status === "pending" && (
                       <>
@@ -199,7 +239,7 @@ export function SalesManagePage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => updateAppointmentStatus(a.id, "cancelled")}
+                          onClick={() => setClosing({ kind: "appointments", id: a.id, status: "cancelled", name: `${a.reference_code}, ${a.vehicle_label}`, verb: "Cancel", noun: "appointment" })}
                           className="px-2.5 py-1 rounded bg-[#D71920] text-white text-[11px] font-semibold cursor-pointer"
                         >
                           Cancel
@@ -219,9 +259,25 @@ export function SalesManagePage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ResponsiveTable>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(closing)}
+        variant="light"
+        title={`${closing?.verb} this ${closing?.noun}?`}
+        message={`${closing?.name}. ${
+          closing?.kind === "reservations" ? "The unit becomes available to other customers. " : ""
+        }The customer will see this change, and it cannot be undone.`}
+        confirmLabel={`Yes, ${closing?.verb.toLowerCase()}`}
+        cancelLabel="Go back"
+        onConfirm={() => {
+          updateStatus(closing.kind, closing.id, closing.status);
+          setClosing(null);
+        }}
+        onCancel={() => setClosing(null)}
+      />
 
       {tab === "reservations" ? (
         <ReportModal
@@ -232,9 +288,9 @@ export function SalesManagePage() {
           requiredPermission="reservations:manage"
           rows={reservations}
           filePrefix="carpeso-vehicle-reservations"
-          dateAccessor={(r) => r.created_at || r.preferred_date}
+          dateAccessor={(r) => r.created_at}
           statusAccessor={(r) => r.status}
-          statusOptions={["pending", "confirmed", "completed", "cancelled"]}
+          statusOptions={["pending", "confirmed", "completed", "rejected", "cancelled"]}
           buildSummary={(items) => {
             const totalVal = items.reduce((s, r) => s + Number(r.vehicle_price || 0), 0);
             const confirmed = items.filter((r) => r.status === "confirmed").length;
@@ -250,13 +306,14 @@ export function SalesManagePage() {
             { label: "Reference", value: (r) => r.reference_code },
             { label: "Customer", value: (r) => r.customer_name },
             { label: "Email", value: (r) => r.customer_email },
-            { label: "Vehicle", value: (r) => r.vehicle_title },
+            { label: "Vehicle", value: (r) => r.vehicle_label },
             {
               label: "Unit Price (PHP)",
               value: (r) => Number(r.vehicle_price).toLocaleString(),
               csvValue: (r) => r.vehicle_price,
             },
-            { label: "Target Date", value: (r) => r.preferred_date || "—" },
+            { label: "Reserved On", value: (r) => formatDate(r.created_at) },
+            { label: "Payment", value: (r) => r.payment_status.toUpperCase() },
             { label: "Status", value: (r) => r.status.toUpperCase() },
           ]}
         />
@@ -274,12 +331,12 @@ export function SalesManagePage() {
           statusOptions={["pending", "confirmed", "completed", "cancelled"]}
           categoryLabel="Appointment Type"
           categoryAccessor={(a) => a.appointment_type}
-          categoryOptions={["test_drive", "viewing", "consultation"]}
+          categoryOptions={["test_drive", "viewing"]}
           columns={[
             { label: "Reference", value: (a) => a.reference_code },
             { label: "Customer", value: (a) => a.customer_name },
-            { label: "Type", value: (a) => a.appointment_type.replace("_", " ").toUpperCase() },
-            { label: "Vehicle", value: (a) => a.vehicle_title },
+            { label: "Type", value: (a) => a.appointment_type.replaceAll("_", " ").toUpperCase() },
+            { label: "Vehicle", value: (a) => a.vehicle_label },
             { label: "Scheduled At", value: (a) => new Date(a.scheduled_at).toLocaleString() },
             { label: "Status", value: (a) => a.status.toUpperCase() },
           ]}

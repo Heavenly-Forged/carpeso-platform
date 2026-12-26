@@ -1,7 +1,8 @@
-﻿import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { useCart } from "../context/CartContext";
+import { useToast } from "../context/ToastContext";
 import { useAuth } from "../context/AuthContext";
 import { apiRequest } from "../services/api";
 
@@ -10,11 +11,21 @@ export function CartDrawer() {
     useCart();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { showToast, dismissToast } = useToast();
 
-  const [shippingAddress, setShippingAddress] = useState("");
+  const [fulfillment, setFulfillment] = useState("pickup");
+  const [paymentMethod, setPaymentMethod] = useState("bank_transfer");
+  // null until edited, so the address saved in the profile is offered first
+  const [editedAddress, setShippingAddress] = useState(null);
+  const shippingAddress = editedAddress ?? [user?.address, user?.city].filter(Boolean).join(", ");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  // The "Added to Cart" toast would sit on top of the total and the checkout button
+  useEffect(() => {
+    if (drawerOpen) dismissToast();
+  }, [drawerOpen, dismissToast]);
 
   if (!drawerOpen) return null;
 
@@ -22,7 +33,7 @@ export function CartDrawer() {
     e.preventDefault();
     if (!user) {
       setDrawerOpen(false);
-      navigate("/login");
+      navigate("/login", { state: { from: "/parts" } });
       return;
     }
     if (user.user_type !== "customer") {
@@ -33,19 +44,22 @@ export function CartDrawer() {
     setError("");
     setSubmitting(true);
     try {
-      await apiRequest("/orders/my/checkout", {
+      const order = await apiRequest("/orders/my/checkout", {
         method: "POST",
         body: JSON.stringify({
           items: items.map((i) => ({ part_id: i.part_id, quantity: i.quantity })),
-          shipping_address: shippingAddress.trim() || null,
-          notes: notes.trim() || null,
+          fulfillment_method: fulfillment,
+          shipping_address: fulfillment === "delivery" ? shippingAddress.trim() : null,
+          payment_method: paymentMethod,
+          customer_notes: notes.trim() || null,
         }),
       });
       clearCart();
-      setShippingAddress("");
+      setShippingAddress(null);
       setNotes("");
       setDrawerOpen(false);
-      navigate("/my-bookings");
+      showToast({ title: "Order placed", description: order.order_number });
+      navigate(`/my-bookings?tab=orders${paymentMethod === "cash" ? "" : `&pay=part_order:${order.id}`}`);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -54,8 +68,8 @@ export function CartDrawer() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex justify-end">
-      <div className="w-full max-w-md bg-[#131317] text-white h-full border-l border-white/10 flex flex-col">
+    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex justify-end animate-fade-in">
+      <div className="w-full max-w-md animate-slide-right bg-[#131317] text-white h-full border-l border-white/10 flex flex-col">
         <div className="p-5 border-b border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="w-4 h-4 text-[#D71920]" />
@@ -140,11 +154,38 @@ export function CartDrawer() {
               </div>
             )}
 
-            <div>
+            <div className="grid grid-cols-2 gap-2.5">
+              <label className="block text-[11px] font-medium text-zinc-400">
+                Fulfilment
+                <select
+                  value={fulfillment}
+                  onChange={(e) => setFulfillment(e.target.value)}
+                  className="mt-1 w-full rounded-md bg-[#1A1A20] border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#D71920]"
+                >
+                  <option value="pickup">Showroom pickup</option>
+                  <option value="delivery">Delivery</option>
+                </select>
+              </label>
+              <label className="block text-[11px] font-medium text-zinc-400">
+                Payment method
+                <select
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value)}
+                  className="mt-1 w-full rounded-md bg-[#1A1A20] border border-white/10 px-3 py-2 text-xs text-white focus:outline-none focus:border-[#D71920]"
+                >
+                  <option value="bank_transfer">Bank transfer</option>
+                  <option value="gcash">GCash</option>
+                  <option value="cash">Cash at showroom</option>
+                </select>
+              </label>
+            </div>
+
+            <div hidden={fulfillment !== "delivery"}>
               <label className="block text-[11px] font-medium text-zinc-400 mb-1">
-                Delivery Address (leave blank for Showroom Pickup)
+                Delivery address
               </label>
               <input
+                required={fulfillment === "delivery"}
                 value={shippingAddress}
                 onChange={(e) => setShippingAddress(e.target.value)}
                 placeholder="Street, Barangay, City"

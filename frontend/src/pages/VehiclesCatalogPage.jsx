@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Search } from "lucide-react";
 import { apiRequest } from "../services/api";
@@ -9,6 +9,7 @@ export function VehiclesCatalogPage() {
   const [condition, setCondition] = useState("");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   async function fetchVehicles() {
     setLoading(true);
@@ -19,6 +20,9 @@ export function VehiclesCatalogPage() {
       if (search.trim()) params.set("search", search.trim());
       const data = await apiRequest(`/catalog/vehicles?${params.toString()}`);
       setVehicles(data);
+      setError("");
+    } catch (err) {
+      setError(err.message);
     } finally {
       setLoading(false);
     }
@@ -29,7 +33,7 @@ export function VehiclesCatalogPage() {
   }, [category, condition]);
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-8">
       <div>
         <div className="text-xs font-bold uppercase tracking-widest text-[#D71920]">Showroom</div>
         <h1 className="text-3xl sm:text-4xl font-black uppercase tracking-tight mt-1">
@@ -106,12 +110,19 @@ export function VehiclesCatalogPage() {
         <div className="py-16 text-center text-xs uppercase tracking-widest text-[#858585]">
           Loading Showroom Inventory...
         </div>
+      ) : error ? (
+        <div role="alert" className="py-16 px-6 text-center bg-[#1C1C1C] border border-white/10 text-xs text-zinc-300">
+          {error}
+          <button type="button" onClick={fetchVehicles} className="block mx-auto mt-3 underline cursor-pointer">
+            Try again
+          </button>
+        </div>
       ) : vehicles.length === 0 ? (
         <div className="py-16 text-center bg-[#1C1C1C] border border-white/10 text-xs text-[#858585]">
           No vehicles match your selected filters.
         </div>
       ) : (
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {vehicles.map((v) => {
             const primaryImg = v.images[0]?.image_url;
             return (

@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
@@ -33,10 +33,10 @@ export function ManagementDashboardPlaceholder() {
         const [vehicles, parts, reservations, appointments, orders, acctSum, leaves] =
           await Promise.all([
             hasPermission("catalog:read")
-              ? apiRequest("/catalog/vehicles").catch(() => [])
+              ? apiRequest("/inventory/vehicles").catch(() => [])
               : Promise.resolve([]),
             hasPermission("catalog:read")
-              ? apiRequest("/catalog/parts").catch(() => [])
+              ? apiRequest("/inventory/parts").catch(() => [])
               : Promise.resolve([]),
             hasPermission("reservations:manage")
               ? apiRequest("/sales/manage/reservations").catch(() => [])
@@ -47,7 +47,7 @@ export function ManagementDashboardPlaceholder() {
             hasPermission("orders:manage")
               ? apiRequest("/orders/manage/part-orders").catch(() => [])
               : Promise.resolve([]),
-            hasPermission("ledger:view")
+            hasPermission("accounting:manage")
               ? apiRequest("/accounting/manage/summary").catch(() => null)
               : Promise.resolve(null),
             hasPermission("hr:manage")
@@ -56,8 +56,8 @@ export function ManagementDashboardPlaceholder() {
           ]);
 
         setMetrics({
-          vehiclesCount: vehicles.length,
-          lowStockParts: parts.filter((p) => p.stock_quantity <= p.low_stock_threshold),
+          vehiclesCount: vehicles.filter((v) => v.status !== "sold").length,
+          lowStockParts: parts.filter((p) => p.is_active && p.is_low_stock),
           pendingReservations: reservations.filter((r) => r.status === "pending").length,
           pendingAppointments: appointments.filter((a) => a.status === "pending").length,
           openOrders: orders.filter((o) => !["completed", "cancelled"].includes(o.status)).length,
@@ -73,7 +73,7 @@ export function ManagementDashboardPlaceholder() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <div className="text-xs font-bold uppercase tracking-widest text-[#D71920]">
             Operations Command Center
@@ -88,7 +88,7 @@ export function ManagementDashboardPlaceholder() {
 
         <Link
           to="/manage/hr"
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#111111] hover:bg-[#D71920] text-white text-xs font-bold uppercase tracking-wider transition"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#111111] hover:bg-[#D71920] text-white text-xs font-bold uppercase tracking-wider transition"
         >
           <Briefcase className="w-4 h-4" /> Daily Clock-In & HR Portal
         </Link>
@@ -101,7 +101,7 @@ export function ManagementDashboardPlaceholder() {
       ) : (
         <>
           {/* Live KPI Cards */}
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
             {hasPermission("reservations:manage") && (
               <Link
                 to="/manage/sales"
@@ -186,7 +186,7 @@ export function ManagementDashboardPlaceholder() {
           {/* Low-Stock Alert Table */}
           {hasPermission("catalog:read") && metrics.lowStockParts.length > 0 && (
             <div className="bg-white border border-amber-500/40 p-5 space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-black uppercase text-amber-800">
                   <AlertTriangle className="w-4 h-4 text-amber-600" />
                   Low-Stock Parts Requiring Restock ({metrics.lowStockParts.length})
@@ -218,8 +218,8 @@ export function ManagementDashboardPlaceholder() {
           )}
 
           {/* Quick Module Directory */}
-          <div className="bg-white border border-black/10 p-6 space-y-4">
-            <div className="flex items-center justify-between">
+          <div className="bg-white border border-black/10 p-4 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-black uppercase tracking-widest">
                 Authorized Workspace Modules
               </h3>

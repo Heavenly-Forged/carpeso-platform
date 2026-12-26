@@ -1,6 +1,24 @@
-﻿import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { RefreshCw, Search } from "lucide-react";
 import { apiRequest } from "../services/api";
+import { ResponsiveTable } from "../components/ResponsiveTable";
+
+const ENTITY_TYPES = [
+  "auth",
+  "user",
+  "role",
+  "employee",
+  "reservation",
+  "appointment",
+  "part_order",
+  "purchase_progress",
+  "payment_submission",
+  "ledger_entry",
+  "vehicle",
+  "part",
+  "leave_request",
+  "attendance_log",
+];
 
 export function AdminAuditLogsPage() {
   const [logs, setLogs] = useState([]);
@@ -87,14 +105,16 @@ export function AdminAuditLogsPage() {
             className="px-3 py-2 text-xs bg-[#F2F2F2] border border-black/15"
           >
             <option value="">All Entity Types</option>
-            <option value="auth">auth</option>
-            <option value="user">user</option>
-            <option value="role">role</option>
+            {ENTITY_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {type.replaceAll("_", " ")}
+              </option>
+            ))}
           </select>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <ResponsiveTable>
             <thead>
               <tr className="bg-[#F2F2F2] border-b border-black/10 text-[11px] uppercase tracking-wider text-[#858585]">
                 <th className="py-3 px-4">Timestamp</th>
@@ -123,8 +143,8 @@ export function AdminAuditLogsPage() {
                   const hasPayload = log.before_state || log.after_state;
                   const isExpanded = expandedId === log.id;
                   return (
-                    <>
-                      <tr key={log.id} className="hover:bg-[#F2F2F2]/50">
+                    <Fragment key={log.id}>
+                      <tr className="hover:bg-[#F2F2F2]/50">
                         <td className="py-3 px-4 font-mono text-[11px] text-[#858585] whitespace-nowrap">
                           {new Date(log.created_at).toLocaleString()}
                         </td>
@@ -168,7 +188,7 @@ export function AdminAuditLogsPage() {
                         </td>
                       </tr>
                       {isExpanded && hasPayload && (
-                        <tr key={`${log.id}-json`} className="bg-[#111111] text-white">
+                        <tr className="bg-[#111111] text-white">
                           <td colSpan={6} className="p-4">
                             <div className="grid md:grid-cols-2 gap-4 font-mono text-[11px]">
                               <div>
@@ -187,12 +207,12 @@ export function AdminAuditLogsPage() {
                           </td>
                         </tr>
                       )}
-                    </>
+                    </Fragment>
                   );
                 })
               )}
             </tbody>
-          </table>
+          </ResponsiveTable>
         </div>
       </div>
     </div>

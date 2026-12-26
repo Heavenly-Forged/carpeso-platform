@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 from datetime import datetime
 from decimal import Decimal
 
@@ -23,6 +23,7 @@ class PartOrderItemOut(BaseModel):
     part_id: uuid.UUID | None
     part_sku: str
     part_name: str
+    image_url: str | None
     unit_price: Decimal
     quantity: int
     subtotal: Decimal
@@ -49,11 +50,14 @@ class PartOrderOut(BaseModel):
     customer_id: uuid.UUID
     customer_name: str
     customer_email: str
+    customer_phone: str | None
     status: str
     fulfillment_method: str
     shipping_address: str | None
     payment_method: str
     total_amount: Decimal
+    payment_status: str
+    amount_due: Decimal
     customer_notes: str | None
     staff_notes: str | None
     items: list[PartOrderItemOut]

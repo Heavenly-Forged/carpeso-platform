@@ -1,13 +1,17 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Calendar, CheckCircle2, Lock, ShieldAlert, X } from "lucide-react";
+import { ArrowLeft, Calendar, CheckCircle2, Lock, ShieldAlert } from "lucide-react";
 import { apiRequest } from "../services/api";
 import { useAuth } from "../context/AuthContext";
+import { useToast } from "../context/ToastContext";
+import { localDateString } from "../utils/format";
+import { Modal } from "../components/Modal";
 
 export function VehicleDetailPage() {
   const { vehicleId } = useParams();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { showToast } = useToast();
 
   const [vehicle, setVehicle] = useState(null);
   const [activeImage, setActiveImage] = useState("");
@@ -44,7 +48,7 @@ export function VehicleDetailPage() {
 
   function openBookingModal(type) {
     if (!user) {
-      navigate("/login");
+      navigate("/login", { state: { from: `/vehicles/${vehicleId}` } });
       return;
     }
     setModalError("");
@@ -57,7 +61,7 @@ export function VehicleDetailPage() {
     setSubmitting(true);
     setModalError("");
     try {
-      await apiRequest("/sales/my/reservations", {
+      const reservation = await apiRequest("/sales/my/reservations", {
         method: "POST",
         body: JSON.stringify({
           vehicle_id: vehicle.id,
@@ -66,7 +70,10 @@ export function VehicleDetailPage() {
         }),
       });
       setShowReserveModal(false);
-      navigate("/my-bookings");
+      showToast({ title: "Vehicle reserved", description: reservation.vehicle_label });
+      navigate(
+        `/my-bookings?tab=garage${paymentMethod === "bank_transfer" ? `&pay=reservation:${reservation.id}` : ""}`
+      );
     } catch (err) {
       setModalError(err.message);
     } finally {
@@ -89,7 +96,8 @@ export function VehicleDetailPage() {
         }),
       });
       setShowAptModal(false);
-      navigate("/my-bookings");
+      showToast({ title: "Appointment requested", description: "Sales will confirm your schedule." });
+      navigate("/my-bookings?tab=appointments");
     } catch (err) {
       setModalError(err.message);
     } finally {
@@ -202,7 +210,7 @@ export function VehicleDetailPage() {
                   {Object.entries(vehicle.specs).map(([k, val]) => (
                     <div key={k} className="bg-[#111111] p-2.5 border border-white/5">
                       <dt className="text-[10px] uppercase tracking-wider text-[#858585]">
-                        {k.replace("_", " ")}
+                        {k.replaceAll("_", " ")}
                       </dt>
                       <dd className="font-semibold text-white mt-0.5">{String(val)}</dd>
                     </div>
@@ -244,15 +252,7 @@ export function VehicleDetailPage() {
 
       {/* Reserve Vehicle Modal */}
       {showReserveModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="bg-[#1C1C1C] border border-white/15 w-full max-w-md p-6 text-xs">
-            <div className="flex justify-between items-center pb-3 mb-4 border-b border-white/10">
-              <h3 className="text-sm font-black uppercase tracking-wider">Lock Vehicle Reservation</h3>
-              <button onClick={() => setShowReserveModal(false)} className="cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
+        <Modal title="Reserve this vehicle" onClose={() => setShowReserveModal(false)}>
             {modalError && (
               <div className="mb-3 p-2.5 bg-[#D71920]/20 border border-[#D71920] text-white">
                 {modalError}
@@ -306,23 +306,12 @@ export function VehicleDetailPage() {
                 {submitting ? "Locking Unit..." : "Confirm Reservation"}
               </button>
             </form>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Book Viewing / Test Drive Modal */}
       {showAptModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-          <div className="bg-[#1C1C1C] border border-white/15 w-full max-w-md p-6 text-xs">
-            <div className="flex justify-between items-center pb-3 mb-4 border-b border-white/10">
-              <h3 className="text-sm font-black uppercase tracking-wider">
-                Schedule Viewing / Test Drive
-              </h3>
-              <button onClick={() => setShowAptModal(false)} className="cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
+        <Modal title="Book a viewing or test drive" onClose={() => setShowAptModal(false)}>
             {modalError && (
               <div className="mb-3 p-2.5 bg-[#D71920]/20 border border-[#D71920] text-white">
                 {modalError}
@@ -352,7 +341,7 @@ export function VehicleDetailPage() {
                   <input
                     type="date"
                     required
-                    min={new Date().toISOString().split("T")[0]}
+                    min={localDateString()}
                     value={(scheduledAt || "").split("T")[0] || ""}
                     onChange={(e) => {
                       const timePart = (scheduledAt || "").split("T")[1] || "10:00";
@@ -366,7 +355,7 @@ export function VehicleDetailPage() {
                     onChange={(e) => {
                       const datePart =
                         (scheduledAt || "").split("T")[0] ||
-                        new Date(Date.now() + 86400000).toISOString().split("T")[0];
+                        localDateString(new Date(Date.now() + 86400000));
                       setScheduledAt(`${datePart}T${e.target.value}`);
                     }}
                     className="w-full bg-[#111111] border border-white/15 px-3 py-2.5 text-white"
@@ -404,8 +393,7 @@ export function VehicleDetailPage() {
                 {submitting ? "Submitting..." : "Book Appointment"}
               </button>
             </form>
-          </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

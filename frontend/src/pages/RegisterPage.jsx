@@ -1,13 +1,13 @@
-﻿import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useState } from "react";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { BrandLogo } from "../components/BrandLogo";
 import { PasswordStrengthMeter } from "../components/PasswordStrengthMeter";
 
 export function RegisterPage() {
-  const { register } = useAuth();
-  const navigate = useNavigate();
+  const { register, user } = useAuth();
+  const { state } = useLocation();
 
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -36,16 +36,19 @@ export function RegisterPage() {
         phone: phone.trim() || null,
         password,
       });
-      navigate("/", { replace: true });
     } catch (err) {
       setError(err.message);
-    } finally {
       setSubmitting(false);
     }
   }
 
+  if (user) {
+    const from = state?.from && !state.from.startsWith("/manage") ? state.from : "/";
+    return <Navigate to={user.user_type === "employee" ? "/manage" : from} replace />;
+  }
+
   return (
-    <div className="min-h-screen bg-[#0D0D0F] text-white grid lg:grid-cols-12">
+    <div className="min-h-screen bg-[#0D0D0F] text-white grid lg:grid-cols-12 animate-page-enter">
       {/* Left Brand Panel */}
       <div className="hidden lg:flex lg:col-span-5 bg-[#131317] border-r border-white/10 p-12 flex-col justify-between relative overflow-hidden">
         <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#D71920] via-[#D71920]/60 to-transparent" />
@@ -219,7 +222,7 @@ export function RegisterPage() {
 
           <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-zinc-400">
             <span>Already have an account?</span>
-            <Link to="/login" className="font-semibold text-white hover:text-[#D71920] transition">
+            <Link to="/login" state={state} className="font-semibold text-white hover:text-[#D71920] transition">
               Sign in instead →
             </Link>
           </div>

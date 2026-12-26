@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session, joinedload
@@ -23,14 +23,17 @@ REFRESH_COOKIE_NAME = "carpeso_refresh_token"
 
 
 def _set_refresh_cookie(response: Response, refresh_token: str) -> None:
-    response.set_cookie(
-        key=REFRESH_COOKIE_NAME,
-        value=refresh_token,
-        httponly=True,
-        secure=settings.ENVIRONMENT == "production",
-        samesite="lax",
-        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
-        path="/api/v1/auth",
+    _write_refresh_cookie(response, refresh_token, settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60)
+
+
+def _write_refresh_cookie(response: Response, value: str, max_age: int) -> None:
+    # Deployed, the frontend and API are on different sites. Browsers only store and
+    # send a cookie across sites when it is SameSite=None; Secure. Partitioned keeps
+    # it working in browsers that block ordinary third-party cookies.
+    attributes = "SameSite=None; Secure; Partitioned" if settings.cross_site_cookies else "SameSite=Lax"
+    response.headers.append(
+        "set-cookie",
+        f"{REFRESH_COOKIE_NAME}={value}; HttpOnly; Max-Age={max_age}; Path=/api/v1/auth; {attributes}",
     )
 
 
@@ -129,7 +132,7 @@ def logout(
     )
     db.commit()
 
-    response.delete_cookie(key=REFRESH_COOKIE_NAME, path="/api/v1/auth")
+    _write_refresh_cookie(response, "", 0)
     return {"message": "Logged out successfully"}
 
 
@@ -147,6 +150,7 @@ class ProfileUpdateRequest(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=150)
     phone: str | None = Field(default=None, max_length=30)
     address: str | None = Field(default=None, max_length=500)
+    city: str | None = Field(default=None, max_length=100)
 
 
 class ChangePasswordRequest(BaseModel):
@@ -161,14 +165,24 @@ def update_me(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    if payload.full_name is not None:
-        current_user.full_name = payload.full_name.strip()
-    if payload.phone is not None:
-        current_user.phone = payload.phone.strip() or None
-    if payload.address is not None:
-        customer = db.query(Customer).filter(Customer.user_id == current_user.id).first()
-        if customer:
-            customer.address = payload.address.strip() or None
+    # Only touch fields the client sent; an explicit null clears an optional field.
+    changes = {k: (v.strip() or None if v else None) for k, v in payload.model_dump(exclude_unset=True).items()}
+    before = {"full_name": current_user.full_name, "phone": current_user.phone}
+
+    if "full_name" in changes:
+        if not changes["full_name"] or len(changes["full_name"]) < 2:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Full name is required")
+        current_user.full_name = changes["full_name"]
+    if "phone" in changes:
+        current_user.phone = changes["phone"]
+    if current_user.user_type == "customer" and {"address", "city"} & changes.keys():
+        customer = current_user.customer_profile
+        if not customer:
+            customer = Customer(user_id=current_user.id)
+            db.add(customer)
+        for field in ("address", "city"):
+            if field in changes:
+                setattr(customer, field, changes[field])
 
     client_ip = request.client.host if request.client else None
     record_audit_log(
@@ -177,6 +191,8 @@ def update_me(
         action="PROFILE_UPDATED",
         entity_type="user",
         entity_id=str(current_user.id),
+        before_state=before,
+        after_state={"full_name": current_user.full_name, "phone": current_user.phone},
         ip_address=client_ip,
     )
     db.commit()

@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 from datetime import datetime
 
 from pydantic import BaseModel, EmailStr, Field
@@ -23,6 +23,8 @@ class UserProfileResponse(BaseModel):
     email: EmailStr
     full_name: str
     phone: str | None
+    address: str | None = None
+    city: str | None = None
     user_type: str
     is_active: bool
     roles: list[str]

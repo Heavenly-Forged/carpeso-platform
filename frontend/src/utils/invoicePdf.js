@@ -1,7 +1,7 @@
-﻿import { jsPDF } from "jspdf";
-
-export function downloadInvoicePdf(invoice) {
+export async function downloadInvoicePdf(invoice) {
   if (!invoice) return;
+  // Loaded on demand: the PDF library is large and rarely needed
+  const { jsPDF } = await import("jspdf");
 
   const doc = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -71,7 +71,7 @@ export function downloadInvoicePdf(invoice) {
     doc.text(String(invoice.customer_email), 18, y + 5);
   }
 
-  doc.text(`Booking / Order Ref: ${invoice.reference_code || "—"}`, 112, y);
+  doc.text(`Booking / Order Ref: ${invoice.target_code || "—"}`, 112, y);
   doc.text(`Invoice Date: ${issuedDate}`, 112, y + 5);
   doc.text("Payment Status: VERIFIED (SIMULATED)", 112, y + 10);
 
@@ -90,7 +90,7 @@ export function downloadInvoicePdf(invoice) {
   doc.setTextColor(24, 24, 27);
   const itemDesc =
     invoice.description ||
-    `CARPESO Automotive Transaction (${invoice.reference_code || invoice.invoice_number})`;
+    `CARPESO Automotive Transaction (${invoice.target_code || invoice.invoice_number})`;
   doc.text(itemDesc, 22, y);
 
   const subtotal = Number(invoice.subtotal || 0);

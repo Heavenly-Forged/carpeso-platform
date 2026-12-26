@@ -1,4 +1,4 @@
-﻿import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useToast } from "./ToastContext";
 
 const CartContext = createContext(null);
@@ -25,7 +25,6 @@ export function CartProvider({ children }) {
     (part, qty = 1) => {
       if (!part || part.stock_quantity <= 0) return;
 
-      // Guard against accidental rapid double-clicks on the same item
       setJustAddedIds((prev) => {
         if (prev[part.id]) return prev;
         return { ...prev, [part.id]: true };
@@ -39,7 +38,9 @@ export function CartProvider({ children }) {
         });
       }, 1100);
 
-      let nextTotalCount = 0;
+      const inCart = items.find((i) => i.part_id === part.id)?.quantity || 0;
+      const added = Math.min(inCart + qty, part.stock_quantity) - inCart;
+      const nextTotalCount = items.reduce((sum, i) => sum + i.quantity, 0) + added;
       setItems((prev) => {
         const existing = prev.find((i) => i.part_id === part.id);
         let updated;
@@ -60,20 +61,19 @@ export function CartProvider({ children }) {
             },
           ];
         }
-        nextTotalCount = updated.reduce((sum, i) => sum + i.quantity, 0);
         return updated;
       });
 
       if (toastCtx?.showToast) {
         toastCtx.showToast({
-          title: "Added to Cart",
+          title: added > 0 ? "Added to Cart" : "All available stock is already in your cart",
           description: `${part.name} · ${nextTotalCount} ${nextTotalCount === 1 ? "item" : "items"} in cart`,
           actionLabel: "View Cart",
           onAction: () => setDrawerOpen(true),
         });
       }
     },
-    [toastCtx]
+    [toastCtx, items]
   );
 
   function updateQty(partId, qty) {

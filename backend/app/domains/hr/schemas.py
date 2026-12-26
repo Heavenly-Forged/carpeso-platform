@@ -1,4 +1,4 @@
-﻿import uuid
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -20,10 +20,10 @@ class EmployeeProfileOut(BaseModel):
 
 
 class EmployeeUpdateRequest(BaseModel):
-    department: str | None = Field(default=None, min_length=2, max_length=80)
+    department: str | None = Field(default=None, max_length=100)
     job_title: str | None = Field(default=None, min_length=2, max_length=100)
     employment_status: str | None = Field(default=None, pattern="^(active|on_leave|terminated)$")
-    leave_balance_days: Decimal | None = Field(default=None, ge=0)
+    leave_balance_days: Decimal | None = Field(default=None, ge=0, le=999)
 
 
 class ClockActionRequest(BaseModel):

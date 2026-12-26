@@ -1,6 +1,8 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { KeyRound, Plus, Search, ShieldCheck, UserCheck, UserX, X } from "lucide-react";
 import { apiRequest } from "../services/api";
+import { ResponsiveTable } from "../components/ResponsiveTable";
+import { ConfirmDialog } from "../components/ConfirmDialog";
 import { useAuth } from "../context/AuthContext";
 
 export function AdminUsersRolesPage() {
@@ -16,6 +18,8 @@ export function AdminUsersRolesPage() {
   const [typeFilter, setTypeFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState({ type: "", text: "" });
+
+  const [statusTarget, setStatusTarget] = useState(null);
 
   // Create Employee Modal state
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -312,7 +316,7 @@ export function AdminUsersRolesPage() {
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <ResponsiveTable>
               <thead>
                 <tr className="bg-[#F2F2F2] border-b border-black/10 text-[11px] uppercase tracking-wider text-[#858585]">
                   <th className="py-3 px-4">User</th>
@@ -375,7 +379,8 @@ export function AdminUsersRolesPage() {
                           {u.is_active ? "Active" : "Inactive"}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex flex-wrap justify-end gap-1.5">
                         {u.user_type === "employee" && (
                           <button
                             onClick={() => openRolesEditor(u)}
@@ -399,7 +404,7 @@ export function AdminUsersRolesPage() {
                         </button>
                         {u.id !== currentUser?.id && (
                           <button
-                            onClick={() => handleToggleStatus(u)}
+                            onClick={() => (u.is_active ? setStatusTarget(u) : handleToggleStatus(u))}
                             className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] uppercase cursor-pointer border ${
                               u.is_active
                                 ? "bg-white hover:bg-[#D71920] hover:text-white border-black/15 text-[#D71920]"
@@ -419,20 +424,21 @@ export function AdminUsersRolesPage() {
                             )}
                           </button>
                         )}
+                        </div>
                       </td>
                     </tr>
                   ))
                 )}
               </tbody>
-            </table>
+            </ResponsiveTable>
           </div>
         </div>
       )}
 
       {activeTab === "roles" && (
-        <div className="bg-white border border-black/10 p-6 space-y-6">
+        <div className="bg-white border border-black/10 p-4 sm:p-6 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-black/10">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
               <label className="text-xs font-bold uppercase tracking-wider text-[#858585]">
                 Configure Role:
               </label>
@@ -492,10 +498,23 @@ export function AdminUsersRolesPage() {
         </div>
       )}
 
+      <ConfirmDialog
+        open={Boolean(statusTarget)}
+        variant="light"
+        title="Deactivate this account?"
+        message={`${statusTarget?.full_name} (${statusTarget?.email}) will be signed out and unable to sign in until reactivated.`}
+        confirmLabel="Deactivate"
+        onConfirm={() => {
+          handleToggleStatus(statusTarget);
+          setStatusTarget(null);
+        }}
+        onCancel={() => setStatusTarget(null)}
+      />
+
       {/* Create Employee Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-white text-[#111111] w-full max-w-lg border border-black/20 p-6 max-h-[90vh] overflow-y-auto">
+        <div className="modal-backdrop fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="modal-panel bg-white text-[#111111] w-full max-w-lg border border-black/20 p-6">
             <div className="flex items-center justify-between pb-3 mb-4 border-b border-black/10">
               <h3 className="text-sm font-black uppercase tracking-wider">Create Employee Account</h3>
               <button onClick={() => setShowCreateModal(false)} className="cursor-pointer">
@@ -504,7 +523,7 @@ export function AdminUsersRolesPage() {
             </div>
 
             <form onSubmit={handleCreateEmployee} className="space-y-3.5 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block uppercase tracking-wider text-[#858585] mb-1">Full Name *</label>
                   <input
@@ -526,7 +545,7 @@ export function AdminUsersRolesPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block uppercase tracking-wider text-[#858585] mb-1">Work Email *</label>
                   <input
@@ -551,7 +570,7 @@ export function AdminUsersRolesPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block uppercase tracking-wider text-[#858585] mb-1">Department</label>
                   <select
@@ -618,8 +637,8 @@ export function AdminUsersRolesPage() {
 
       {/* Edit User Roles Modal */}
       {editingRolesUser && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-white text-[#111111] w-full max-w-md border border-black/20 p-6">
+        <div className="modal-backdrop fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="modal-panel bg-white text-[#111111] w-full max-w-md border border-black/20 p-6">
             <h3 className="text-sm font-black uppercase tracking-wider mb-1">
               Assign Roles — {editingRolesUser.full_name}
             </h3>
@@ -666,8 +685,8 @@ export function AdminUsersRolesPage() {
 
       {/* Reset Password Modal */}
       {resetUser && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-white text-[#111111] w-full max-w-md border border-black/20 p-6">
+        <div className="modal-backdrop fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="modal-panel bg-white text-[#111111] w-full max-w-md border border-black/20 p-6">
             <h3 className="text-sm font-black uppercase tracking-wider mb-1">
               Reset Password — {resetUser.full_name}
             </h3>

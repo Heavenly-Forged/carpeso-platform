@@ -1,4 +1,5 @@
-﻿import { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { Download, FileSpreadsheet, Printer, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { BrandLogo } from "./BrandLogo";
@@ -72,7 +73,9 @@ export function ReportModal({
         columns
           .map((col) => {
             const val = col.csvValue ? col.csvValue(row) : col.value(row);
-            const str = val === null || val === undefined ? "" : String(val);
+            let str = val === null || val === undefined ? "" : String(val);
+            // Stop spreadsheets running customer-entered text as a formula
+            if (/^[=+@\t\r]|^-(?![\d.])/.test(str)) str = `'${str}`;
             return `"${str.replace(/"/g, '""')}"`;
           })
           .join(",")
@@ -96,11 +99,11 @@ export function ReportModal({
     window.print();
   }
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white text-zinc-900 rounded-xl w-full max-w-5xl max-h-[90vh] flex flex-col shadow-2xl border border-zinc-200 overflow-hidden">
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={title} className="report-shell fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-2 sm:p-4 animate-fade-in">
+      <div className="bg-white text-zinc-900 rounded-xl w-full max-w-5xl max-h-[94dvh] flex flex-col shadow-2xl border border-zinc-200 overflow-hidden">
         {/* Top Controls Bar */}
-        <div className="px-6 py-4 bg-zinc-50 border-b border-zinc-200 flex items-center justify-between gap-4">
+        <div className="px-4 sm:px-6 py-4 bg-zinc-50 border-b border-zinc-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-[#D71920]/10 text-[#D71920] flex items-center justify-center">
               <FileSpreadsheet className="w-4 h-4" />
@@ -111,7 +114,7 @@ export function ReportModal({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {allowed && (
               <>
                 <button
@@ -133,6 +136,7 @@ export function ReportModal({
             <button
               type="button"
               onClick={onClose}
+              aria-label="Close report"
               className="p-2 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-200/60 transition cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -150,7 +154,7 @@ export function ReportModal({
         ) : (
           <>
             {/* Filter Controls */}
-            <div className="px-6 py-3.5 bg-white border-b border-zinc-200 grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div className="px-4 sm:px-6 py-3.5 bg-white border-b border-zinc-200 grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               {dateAccessor && (
                 <>
                   <div>
@@ -191,7 +195,7 @@ export function ReportModal({
                     <option value="">All Statuses</option>
                     {statusOptions.map((st) => (
                       <option key={st} value={st}>
-                        {st.replace("_", " ").toUpperCase()}
+                        {st.replaceAll("_", " ").toUpperCase()}
                       </option>
                     ))}
                   </select>
@@ -220,11 +224,11 @@ export function ReportModal({
             </div>
 
             {/* Printable Report Sheet */}
-            <div id="carpeso-printable-report" className="flex-1 overflow-y-auto p-6 space-y-6 bg-white">
+            <div id="carpeso-printable-report" className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 bg-white">
               {/* Official Document Header */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200">
                 <div className="space-y-1">
-                  <BrandLogo variant="light" size="sm" showTagline />
+                  <BrandLogo variant="light" size="sm" showSubtext />
                   <h4 className="font-display text-lg font-bold text-zinc-900 pt-1">{title}</h4>
                 </div>
                 <div className="text-[11px] text-zinc-500 sm:text-right font-mono space-y-0.5">
@@ -291,6 +295,7 @@ export function ReportModal({
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
