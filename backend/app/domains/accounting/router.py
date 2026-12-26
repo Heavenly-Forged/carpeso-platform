@@ -106,3 +106,51 @@ def create_ledger_entry(
 ):
     ip = request.client.host if request.client else None
     return manage_create_ledger_entry(db, payload, actor=actor, ip_address=ip)
+
+
+import os
+
+
+@router.get("/payment-instructions")
+def get_payment_instructions(
+    _: User = Depends(get_current_user),
+):
+    channels = []
+    bank_name = os.getenv("CARPESO_BANK_NAME", "").strip()
+    bank_acct_name = os.getenv("CARPESO_BANK_ACCOUNT_NAME", "").strip()
+    bank_acct_num = os.getenv("CARPESO_BANK_ACCOUNT_NUMBER", "").strip()
+    if bank_name and bank_acct_name and bank_acct_num:
+        channels.append({
+            "method": "bank_transfer",
+            "label": f"Official Bank Transfer ({bank_name})",
+            "account_name": bank_acct_name,
+            "account_number": bank_acct_num,
+            "instructions": "Transfer the exact amount due and enter the bank transaction reference number in Step 2.",
+        })
+
+    gcash_name = os.getenv("CARPESO_GCASH_NAME", "").strip()
+    gcash_num = os.getenv("CARPESO_GCASH_NUMBER", "").strip()
+    if gcash_name and gcash_num:
+        channels.append({
+            "method": "gcash",
+            "label": "Official GCash Merchant / E-Wallet",
+            "account_name": gcash_name,
+            "account_number": gcash_num,
+            "instructions": "Send exact payment via GCash and record the 13-digit GCash reference number.",
+        })
+
+    policy = os.getenv(
+        "CARPESO_PAYMENT_POLICY",
+        "Full transaction amount is due unless an official written arrangement is approved by CARPESO Showroom Accounting.",
+    ).strip()
+
+    return {
+        "configured": len(channels) > 0,
+        "channels": channels,
+        "payment_policy": policy,
+        "accepted_proof_formats": ["JPG", "PNG", "WEBP", "PDF", "HTTPS Receipt Link"],
+        "unconfigured_notice": (
+            "Official online transfer account details have not been published in system settings yet. "
+            "Please verify the official CARPESO recipient account with Showroom Accounting or pay on-site before uploading proof."
+        ),
+    }

@@ -155,6 +155,26 @@ def submit_customer_payment(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Part order not found")
         target_code = order.order_number
 
+    existing_verified = (
+        db.query(PaymentSubmission)
+        .filter(
+            PaymentSubmission.customer_id == customer.id,
+            PaymentSubmission.target_type == payload.target_type,
+            PaymentSubmission.status == "verified",
+            (
+                PaymentSubmission.reservation_id == payload.reservation_id
+                if payload.target_type == "reservation"
+                else PaymentSubmission.part_order_id == payload.part_order_id
+            ),
+        )
+        .first()
+    )
+    if existing_verified:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="A verified payment already exists for this transaction. Contact Accounting for adjustments.",
+        )
+
     payment = PaymentSubmission(
         reference_number=payload.reference_number.strip(),
         target_type=payload.target_type,
