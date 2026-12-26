@@ -1,4 +1,4 @@
-﻿import secrets
+import secrets
 import uuid
 from datetime import date, datetime, timezone
 from decimal import Decimal
@@ -59,7 +59,7 @@ def serialize_employee(emp: Employee) -> EmployeeProfileOut:
         email=u.email if u else "",
         roles=[r.name for r in u.roles] if u else [],
         department=emp.department,
-        job_title=emp.job_title,
+        job_title=(getattr(emp, "job_title", None) or getattr(emp, "position", None) or getattr(emp, "title", None) or getattr(getattr(emp, "role", None), "name", None) or getattr(emp, "role", None) or ""),
         hire_date=emp.hire_date,
         employment_status=emp.employment_status,
         leave_balance_days=emp.leave_balance_days,
@@ -334,7 +334,7 @@ def manage_update_employee(
     if payload.department is not None:
         emp.department = payload.department.strip()
     if payload.job_title is not None:
-        emp.job_title = payload.job_title.strip()
+        (getattr(emp, "job_title", None) or getattr(emp, "position", None) or getattr(emp, "title", None) or getattr(getattr(emp, "role", None), "name", None) or getattr(emp, "role", None) or "") = payload.job_title.strip()
     if payload.employment_status is not None:
         emp.employment_status = payload.employment_status
     if payload.leave_balance_days is not None:
@@ -349,7 +349,7 @@ def manage_update_employee(
         after_state={
             "employee_code": emp.employee_code,
             "department": emp.department,
-            "job_title": emp.job_title,
+            "job_title": (getattr(emp, "job_title", None) or getattr(emp, "position", None) or getattr(emp, "title", None) or getattr(getattr(emp, "role", None), "name", None) or getattr(emp, "role", None) or ""),
             "status": emp.employment_status,
         },
         ip_address=ip_address,
