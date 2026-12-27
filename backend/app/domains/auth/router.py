@@ -5,16 +5,26 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, needs_email_verification
 from app.core.security import create_access_token, create_refresh_token, decode_token
 from app.domains.audit.service import record_audit_log
 from app.domains.auth.schemas import (
     AuthTokenResponse,
     CustomerRegisterRequest,
     LoginRequest,
+    ResendCodeRequest,
     UserProfileResponse,
+    VerificationRequiredResponse,
+    VerifyEmailRequest,
 )
 from app.domains.auth.service import authenticate_user, register_customer, serialize_user_profile
+from app.domains.auth.verification import (
+    check_address_limit,
+    client_address,
+    resend_code,
+    start_verification,
+    verify_code,
+)
 from app.domains.users.models import Role, User
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -37,38 +47,58 @@ def _write_refresh_cookie(response: Response, value: str, max_age: int) -> None:
     )
 
 
-@router.post("/register", response_model=AuthTokenResponse, status_code=status.HTTP_201_CREATED)
+def _start_session(response: Response, user: User) -> AuthTokenResponse:
+    _set_refresh_cookie(response, create_refresh_token(str(user.id)))
+    return AuthTokenResponse(
+        access_token=create_access_token(str(user.id), {"user_type": user.user_type}),
+        user=serialize_user_profile(user),
+    )
+
+
+@router.post("/register", response_model=AuthTokenResponse | VerificationRequiredResponse, status_code=status.HTTP_201_CREATED)
 def register(
     payload: CustomerRegisterRequest,
     request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ):
-    client_ip = request.client.host if request.client else None
+    client_ip = client_address(request)
+    if settings.email_verification_enabled:
+        check_address_limit(db, client_ip)
     user = register_customer(db, payload, ip_address=client_ip)
-
-    access_token = create_access_token(str(user.id), {"user_type": user.user_type})
-    refresh_token = create_refresh_token(str(user.id))
-    _set_refresh_cookie(response, refresh_token)
-
-    return AuthTokenResponse(access_token=access_token, user=serialize_user_profile(user))
+    if needs_email_verification(user):
+        return start_verification(db, user, payload.password, client_ip)
+    return _start_session(response, user)
 
 
-@router.post("/login", response_model=AuthTokenResponse)
+@router.post("/verify-email", response_model=AuthTokenResponse)
+def verify_email(
+    payload: VerifyEmailRequest,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+):
+    user = verify_code(db, payload.verification_token, payload.code, client_address(request))
+    return _start_session(response, user)
+
+
+@router.post("/resend-code", response_model=VerificationRequiredResponse)
+def resend_verification_code(payload: ResendCodeRequest, request: Request, db: Session = Depends(get_db)):
+    return resend_code(db, payload.verification_token, client_address(request))
+
+
+@router.post("/login", response_model=AuthTokenResponse | VerificationRequiredResponse)
 def login(
     payload: LoginRequest,
     request: Request,
     response: Response,
     db: Session = Depends(get_db),
 ):
-    client_ip = request.client.host if request.client else None
+    client_ip = client_address(request)
     user = authenticate_user(db, payload.email, payload.password, ip_address=client_ip)
-
-    access_token = create_access_token(str(user.id), {"user_type": user.user_type})
-    refresh_token = create_refresh_token(str(user.id))
-    _set_refresh_cookie(response, refresh_token)
-
-    return AuthTokenResponse(access_token=access_token, user=serialize_user_profile(user))
+    if needs_email_verification(user):
+        return start_verification(db, user, payload.password, client_ip)
+    return _start_session(response, user)
 
 
 @router.post("/refresh", response_model=AuthTokenResponse)
@@ -97,12 +127,10 @@ def refresh_session(
     )
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account inactive or not found")
+    if needs_email_verification(user):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Please sign in to verify your email")
 
-    new_access = create_access_token(str(user.id), {"user_type": user.user_type})
-    new_refresh = create_refresh_token(str(user.id))
-    _set_refresh_cookie(response, new_refresh)
-
-    return AuthTokenResponse(access_token=new_access, user=serialize_user_profile(user))
+    return _start_session(response, user)
 
 
 @router.post("/logout")

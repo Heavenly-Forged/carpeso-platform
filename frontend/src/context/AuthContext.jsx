@@ -52,7 +52,9 @@ export function AuthProvider({ children }) {
   }, [restoreSession]);
 
   const value = useMemo(() => {
+    // Returns the signed-in user, or the verification details when a code is needed first
     function startSession(data) {
+      if (data.verification_required) return data;
       setAccessToken(data.access_token);
       setConnectionFailed(false);
       setUser(data.user);
@@ -77,6 +79,22 @@ export function AuthProvider({ children }) {
         return startSession(
           await apiRequest("/auth/register", { method: "POST", body: JSON.stringify(payload) })
         );
+      },
+
+      async verifyEmail(token, code) {
+        return startSession(
+          await apiRequest("/auth/verify-email", {
+            method: "POST",
+            body: JSON.stringify({ verification_token: token, code }),
+          })
+        );
+      },
+
+      resendCode(token) {
+        return apiRequest("/auth/resend-code", {
+          method: "POST",
+          body: JSON.stringify({ verification_token: token }),
+        });
       },
 
       async logout() {

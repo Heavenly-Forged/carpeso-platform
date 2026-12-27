@@ -7,7 +7,14 @@ const API_BASE = rawBase.endsWith("/api/v1") ? rawBase : `${rawBase}/api/v1`;
 const TOKEN_KEY = "carpeso_access_token";
 
 // These answer 401 for reasons other than an expired access token.
-const NO_REFRESH_PATHS = ["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout"];
+const NO_REFRESH_PATHS = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/verify-email",
+  "/auth/resend-code",
+  "/auth/refresh",
+  "/auth/logout",
+];
 
 export class ApiError extends Error {
   /** status is 0 when the server could not be reached at all */

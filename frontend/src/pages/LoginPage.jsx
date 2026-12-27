@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import { ArrowLeft, Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { BrandLogo } from "../components/BrandLogo";
+import { VerifyEmailScreen } from "../components/VerifyEmailScreen";
 
 export function LoginPage() {
   const { login, user } = useAuth();
@@ -14,13 +15,18 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [verification, setVerification] = useState(null);
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
     setSubmitting(true);
     try {
-      await login(email.trim(), password);
+      const result = await login(email.trim(), password);
+      if (result.verification_required) {
+        setVerification(result);
+        setSubmitting(false);
+      }
     } catch (err) {
       setError(err.message);
       setSubmitting(false);
@@ -32,6 +38,10 @@ export function LoginPage() {
     const home = user.user_type === "employee" ? "/manage" : "/";
     const fromFitsPortal = from && from.startsWith("/manage") === (user.user_type === "employee");
     return <Navigate to={fromFitsPortal ? from : home} replace />;
+  }
+
+  if (verification) {
+    return <VerifyEmailScreen verification={verification} onBack={() => setVerification(null)} />;
   }
 
   return (
