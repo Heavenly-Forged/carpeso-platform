@@ -6,6 +6,7 @@ from sqlalchemy import engine_from_config, pool
 from app.core.config import settings
 from app.core.database import Base
 from app.domains.accounting import models as accounting_models  # noqa: F401
+from app.domains.auth import models as auth_models  # noqa: F401
 from app.domains.audit import models as audit_models  # noqa: F401
 from app.domains.catalog import models as catalog_models  # noqa: F401
 from app.domains.files import models as file_models  # noqa: F401

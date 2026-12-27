@@ -32,6 +32,25 @@ class UserProfileResponse(BaseModel):
     created_at: datetime
 
 
+class VerificationRequiredResponse(BaseModel):
+    """The password was accepted, but the email address still has to be confirmed."""
+
+    verification_required: bool = True
+    verification_token: str
+    email: EmailStr
+    resend_in: int = 0
+    problem: str | None = None
+
+
+class VerifyEmailRequest(BaseModel):
+    verification_token: str = Field(..., max_length=2000)
+    code: str = Field(..., pattern=r"^[0-9]{6}$")
+
+
+class ResendCodeRequest(BaseModel):
+    verification_token: str = Field(..., max_length=2000)
+
+
 class AuthTokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

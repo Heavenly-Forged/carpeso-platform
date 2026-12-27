@@ -4,11 +4,17 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import decode_token
 from app.domains.users.models import Role, User
 
 bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def needs_email_verification(user: User) -> bool:
+    # Staff accounts are created by an administrator, so only customers are asked
+    return settings.email_verification_enabled and user.user_type == "customer" and user.email_verified_at is None
 
 
 def get_current_user(
@@ -35,6 +41,8 @@ def get_current_user(
     )
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account inactive or not found")
+    if needs_email_verification(user):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Please sign in to verify your email")
 
     return user
 

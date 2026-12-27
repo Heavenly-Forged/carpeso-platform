@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,6 +12,14 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     FRONTEND_URL: str = "http://localhost:5173"
 
+    # New customers must confirm their email once SMTP_HOST and SMTP_FROM_EMAIL are set
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 2525
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = ""
+    SMTP_FROM_NAME: str = "CARPESO"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -21,6 +30,15 @@ class Settings(BaseSettings):
     def frontend_origins(self) -> list[str]:
         """FRONTEND_URL may hold several comma-separated origins."""
         return [o.strip().rstrip("/") for o in self.FRONTEND_URL.split(",") if o.strip()]
+
+    @field_validator("SMTP_HOST", "SMTP_USERNAME", "SMTP_PASSWORD", "SMTP_FROM_EMAIL", mode="after")
+    @classmethod
+    def _strip_pasted_spaces(cls, value: str) -> str:
+        return value.strip()
+
+    @property
+    def email_verification_enabled(self) -> bool:
+        return bool(self.SMTP_HOST and self.SMTP_FROM_EMAIL)
 
     @property
     def cross_site_cookies(self) -> bool:

@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { BrandLogo } from "../components/BrandLogo";
+import { VerifyEmailScreen } from "../components/VerifyEmailScreen";
 import { PasswordStrengthMeter } from "../components/PasswordStrengthMeter";
 
 export function RegisterPage() {
@@ -18,6 +19,7 @@ export function RegisterPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [verification, setVerification] = useState(null);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -30,12 +32,16 @@ export function RegisterPage() {
 
     setSubmitting(true);
     try {
-      await register({
+      const result = await register({
         full_name: fullName.trim(),
         email: email.trim(),
         phone: phone.trim() || null,
         password,
       });
+      if (result.verification_required) {
+        setVerification(result);
+        setSubmitting(false);
+      }
     } catch (err) {
       setError(err.message);
       setSubmitting(false);
@@ -45,6 +51,10 @@ export function RegisterPage() {
   if (user) {
     const from = state?.from && !state.from.startsWith("/manage") ? state.from : "/";
     return <Navigate to={user.user_type === "employee" ? "/manage" : from} replace />;
+  }
+
+  if (verification) {
+    return <VerifyEmailScreen verification={verification} onBack={() => setVerification(null)} />;
   }
 
   return (

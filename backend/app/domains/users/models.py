@@ -46,6 +46,7 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(30), nullable=True)
     user_type: Mapped[str] = mapped_column(String(20), nullable=False, default="customer")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )
