@@ -33,15 +33,16 @@ export function LoginPage() {
     }
   }
 
+  // Checked before the redirect below, so the welcome message stays until the customer continues
+  if (verification) {
+    return <VerifyEmailScreen verification={verification} onClose={() => setVerification(null)} />;
+  }
+
   // Runs after signing in, and for anyone who opens this page already signed in
   if (user) {
     const home = user.user_type === "employee" ? "/manage" : "/";
     const fromFitsPortal = from && from.startsWith("/manage") === (user.user_type === "employee");
     return <Navigate to={fromFitsPortal ? from : home} replace />;
-  }
-
-  if (verification) {
-    return <VerifyEmailScreen verification={verification} onBack={() => setVerification(null)} />;
   }
 
   return (

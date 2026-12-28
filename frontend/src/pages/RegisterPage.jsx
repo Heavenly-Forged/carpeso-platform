@@ -48,13 +48,14 @@ export function RegisterPage() {
     }
   }
 
+  // Checked before the redirect below, so the welcome message stays until the customer continues
+  if (verification) {
+    return <VerifyEmailScreen verification={verification} onClose={() => setVerification(null)} />;
+  }
+
   if (user) {
     const from = state?.from && !state.from.startsWith("/manage") ? state.from : "/";
     return <Navigate to={user.user_type === "employee" ? "/manage" : from} replace />;
-  }
-
-  if (verification) {
-    return <VerifyEmailScreen verification={verification} onBack={() => setVerification(null)} />;
   }
 
   return (

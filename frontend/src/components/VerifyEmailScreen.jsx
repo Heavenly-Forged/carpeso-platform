@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Loader2, MailCheck } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Loader2, MailCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { BrandLogo } from "./BrandLogo";
+import { WelcomeScreen } from "./WelcomeScreen";
 
 /** Asks for the 6-digit code emailed after sign-up, or at sign-in when it was never entered. */
-export function VerifyEmailScreen({ verification, onBack }) {
+export function VerifyEmailScreen({ verification, onClose }) {
   const { verifyEmail, resendCode } = useAuth();
   const [token, setToken] = useState(verification.verification_token);
   const [code, setCode] = useState("");
@@ -13,6 +14,8 @@ export function VerifyEmailScreen({ verification, onBack }) {
   const [wait, setWait] = useState(verification.resend_in);
   const [busy, setBusy] = useState(""); // "" | "verify" | "resend"
   const [expired, setExpired] = useState(false);
+  const [emailSent, setEmailSent] = useState(!verification.problem);
+  const [verifiedUser, setVerifiedUser] = useState(null);
 
   useEffect(() => {
     if (wait <= 0) return undefined;
@@ -31,8 +34,7 @@ export function VerifyEmailScreen({ verification, onBack }) {
     setError("");
     setBusy("verify");
     try {
-      // On success the page behind this screen sees the signed-in user and redirects
-      await verifyEmail(token, code);
+      setVerifiedUser(await verifyEmail(token, code));
     } catch (err) {
       showProblem(err);
       setCode("");
@@ -48,6 +50,7 @@ export function VerifyEmailScreen({ verification, onBack }) {
       setToken(next.verification_token);
       setWait(next.resend_in);
       setCode("");
+      setEmailSent(true);
       setNotice("A new code is on its way. Only the newest code works.");
     } catch (err) {
       showProblem(err);
@@ -55,13 +58,16 @@ export function VerifyEmailScreen({ verification, onBack }) {
     setBusy("");
   }
 
+  // The customer is already signed in here; closing lets the page behind redirect them
+  if (verifiedUser) return <WelcomeScreen user={verifiedUser} onContinue={onClose} />;
+
   return (
     <div className="min-h-screen bg-[#0D0D0F] text-white flex flex-col items-center justify-center px-6 py-10 animate-page-enter">
       <div className="w-full max-w-md space-y-6">
         <div className="flex items-center justify-between">
           <button
             type="button"
-            onClick={onBack}
+            onClick={onClose}
             className="inline-flex items-center gap-1.5 py-2 text-xs font-medium text-zinc-400 hover:text-white transition cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -76,9 +82,22 @@ export function VerifyEmailScreen({ verification, onBack }) {
           <p className="text-sm text-zinc-400 mt-2 leading-relaxed">
             Enter the 6-digit code for{" "}
             <span className="text-white font-medium break-all">{verification.email}</span>. It works for 10
-            minutes. If you can't find the email, check your spam folder.
+            minutes.
           </p>
         </div>
+
+        {emailSent && !expired && (
+          <div className="flex gap-3 p-4 rounded-lg bg-amber-400/10 border border-amber-400/50">
+            <AlertTriangle className="w-5 h-5 shrink-0 text-amber-300" aria-hidden="true" />
+            <div className="leading-relaxed">
+              <p className="text-sm font-semibold text-amber-200">Check your SPAM or Junk folder</p>
+              <p className="text-xs text-amber-100/80 mt-1">
+                Our email often lands there. Look for "CARPESO verification code" and mark it as "Not spam" so
+                you don't miss future emails. It can take a minute or two to arrive.
+              </p>
+            </div>
+          </div>
+        )}
 
         {error && (
           <div
@@ -100,7 +119,7 @@ export function VerifyEmailScreen({ verification, onBack }) {
         {expired ? (
           <button
             type="button"
-            onClick={onBack}
+            onClick={onClose}
             className="w-full py-3 rounded-lg bg-[#D71920] hover:bg-[#b8141a] text-sm font-semibold transition cursor-pointer"
           >
             Go back
