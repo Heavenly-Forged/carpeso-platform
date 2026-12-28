@@ -150,6 +150,49 @@
   animation: carpesoSheetIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
+/* Welcome screen after an email is verified */
+@keyframes welcomePop {
+  0% { opacity: 0; transform: scale(0.4); }
+  65% { opacity: 1; transform: scale(1.08); }
+  100% { transform: none; }
+}
+
+@keyframes welcomeDraw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes welcomeRing {
+  from { opacity: 0.6; transform: scale(1); }
+  to { opacity: 0; transform: scale(2.4); }
+}
+
+.welcome-badge {
+  animation: welcomePop 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.welcome-check {
+  stroke-dasharray: 1;
+  animation: welcomeDraw 0.4s ease-out 0.35s both;
+}
+
+.welcome-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid #10b981;
+  opacity: 0;
+  animation: welcomeRing 1.1s ease-out 0.35s;
+}
+
+.welcome-ring-late {
+  animation-delay: 0.6s;
+}
+
+.welcome-rise {
+  animation: carpesoPageEnter 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .is-leaving .animate-page-enter {
   opacity: 0;
   transition: opacity 0.12s ease-out;
@@ -248,5 +291,6 @@
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+    animation-delay: 0s !important;
   }
 }
