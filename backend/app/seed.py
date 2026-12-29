@@ -1,6 +1,7 @@
 ﻿from datetime import date
 from decimal import Decimal
 
+from app.core.config import settings
 from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.domains.catalog.models import InventoryMovement, Part, Vehicle, VehicleImage
@@ -246,9 +247,15 @@ def run_seed() -> None:
         admin_email = "admin@carpeso.com"
         admin = db.query(User).filter(User.email == admin_email).first()
         if not admin:
+            # Never keep a default here: this repository is public.
+            if len(settings.SEED_ADMIN_PASSWORD) < 12:
+                raise SystemExit(
+                    "Set SEED_ADMIN_PASSWORD (at least 12 characters) in backend/.env "
+                    "before creating the first administrator."
+                )
             admin = User(
                 email=admin_email,
-                password_hash=hash_password("Admin@12345"),
+                password_hash=hash_password(settings.SEED_ADMIN_PASSWORD),
                 full_name="CARPESO System Administrator",
                 phone="+63 900 000 0000",
                 user_type="employee",

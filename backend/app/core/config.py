@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str = ""
     SMTP_FROM_NAME: str = "CARPESO"
 
+    # Only read by app.seed, when it creates the first administrator
+    SEED_ADMIN_PASSWORD: str = ""
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
